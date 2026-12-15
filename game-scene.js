@@ -46,15 +46,22 @@ for(let i=-1;i<=1;i++)rect(i*11-3,-19,6,16,'#ffad68',3)
 })}
 const runnerImage=new Image()
 runnerImage.src='preview/runner.png'
-await runnerImage.decode()
+const previewDecoded=runnerImage.decode()
 const poses=(folder,count,first)=>Promise.all(Array.from({length:count},async (_,i)=>{
   const image=new Image()
   image.src='assets/'+folder+'/'+(i+first)+'.png'
   await image.decode()
   return image
 }))
-const animateRunner=await createRunner().catch(error=>console.warn("Using sprite runner",error))
-const [stride,jump]=animateRunner ? [[],[]] : await Promise.all([poses('stride',12,0),poses('jump',8,1)])
+// The ready scene uses only the PNG. Prepare the animated rig concurrently
+// and gate the first run, not the first paint, on its completion.
+let animateRunner, stride=[], jump=[]
+window.runnerReady=createRunner().then(rig=>{animateRunner=rig}).catch(async error=>{
+  console.warn("Using sprite runner",error)
+  const frames=await Promise.all([poses('stride',12,0),poses('jump',8,1)])
+  stride=frames[0]
+  jump=frames[1]
+})
 function runner(image,lift,slide){
   if(!lift){
   g.save()
@@ -787,6 +794,7 @@ path('M75 -7 L82 0 75 7 M85 -7 L92 0 85 7',null,'#6a3027',3)
 return planted
 }
 window.drawJaipur=draw
+await previewDecoded
 const script=document.createElement('script')
 script.src='game.js'
 document.body.append(script)

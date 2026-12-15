@@ -780,8 +780,17 @@ function update(deltaSeconds) {
 
 const startButton = document.getElementById("startButton");
 const startLogo = document.getElementById("startLogo");
-function startRun(useDaily = false) {
-  if (!ready) return;
+let startPending = false;
+async function startRun(useDaily = false) {
+  if (!ready || startPending) return;
+  startPending = true;
+  // Unlock audio inside the original gesture, even on a slow connection.
+  ensureAudioContext();
+  try {
+    await window.runnerReady;
+  } finally {
+    startPending = false;
+  }
   if (useDaily) {
     daily = newDaily();
     elapsedRunSeconds = distancePixels = 0;
@@ -790,7 +799,6 @@ function startRun(useDaily = false) {
   dailyButton.hidden = true;
   timeOfDay = selectTimeOfDay();
   ready = false;
-  ensureAudioContext();
   startButton.hidden = true;
   startLogo.hidden = true;
   muteButton.hidden = false;
