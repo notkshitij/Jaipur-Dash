@@ -9,10 +9,10 @@ const restartButton = document.getElementById("restartButton");
 
 const LANE_COUNT = 3;
 const ROAD_LENGTH = 600; // Simulation coordinates never depend on screen size.
-const BASE_SPEED = 270; // pixels per second (440 px full-row travel / 432 max px/s = 1.019 s >= 1 s reaction window)
-const MAX_SPEED_MULTIPLIER = 1.6;
+const BASE_SPEED = 270; // simulation pixels per second
+const MAX_SPEED_MULTIPLIER = 1.8;
 const MAX_SPEED = BASE_SPEED * MAX_SPEED_MULTIPLIER;
-const SPEED_RAMP_SECONDS = 45;
+const DOUBLE_BLOCK_RAMP_END = 45;
 const PIXELS_PER_METER = 20;
 const MAX_DELTA_SECONDS = 0.05;
 const SPAWN_DELAY_SECONDS = 0.5;
@@ -90,9 +90,60 @@ function selectTimeOfDay() {
   return "night";
 }
 
-// Integrate the unchanged linear speed ramp to locate the station.
-const distanceAt = seconds => BASE_SPEED * seconds +
-  (MAX_SPEED - BASE_SPEED) * seconds ** 2 / (2 * SPEED_RAMP_SECONDS);
+// Cubic Hermite segments share endpoint slopes (multiplier per second).
+// The final tangent is flat so acceleration eases continuously into the cap.
+const speedKeys = [
+  [0, 1, .018],
+  [15, 1.25, .014],
+  [45, 1.6, .007],
+  [90, MAX_SPEED_MULTIPLIER, 0]
+];
+const speedSegments = [];
+let capDistance = 0;
+for (let i = 1; i < speedKeys.length; i++) {
+  const [start, a, slope] = speedKeys[i-1];
+  const [end, target, nextSlope] = speedKeys[i];
+  const duration = end - start;
+  const b = slope * duration;
+  const c = 3 * (target - a) - 2 * b - nextSlope * duration;
+  const d = 2 * (a - target) + b + nextSlope * duration;
+  speedSegments.push({ start, end, duration, offset: capDistance, a, b, c, d });
+  capDistance += BASE_SPEED * duration * (a + b/2 + c/3 + d/4);
+}
+const capTime = speedKeys[speedKeys.length - 1][0];
+
+function speedAt(seconds) {
+  for (const {start,end,duration,a,b,c,d} of speedSegments) {
+    if (seconds >= end) continue;
+    const u = (seconds - start) / duration;
+    return BASE_SPEED * (a + u * (b + u * (c + u * d)));
+  }
+  return MAX_SPEED;
+}
+
+// Exact integral of the same curve, including travel after 90 seconds.
+function distanceAt(seconds) {
+  for (const {start,end,duration,offset,a,b,c,d} of speedSegments) {
+    if (seconds >= end) continue;
+    const u = (seconds - start) / duration;
+    return offset + BASE_SPEED * duration * u * (a + u * (b/2 + u * (c/3 + u*d/4)));
+  }
+  return capDistance + (seconds - capTime) * MAX_SPEED;
+}
+
+// Only needed at Daily row boundaries. Never use a frame's overshoot as
+// the next row's seed position or difficulty time.
+function secondsAtDistance(distance) {
+  if (distance >= capDistance) return capTime + (distance - capDistance) / MAX_SPEED;
+  let low = 0, high = capTime;
+  for (let i = 0; i < 42; i++) {
+    const mid = (low + high) / 2;
+    if (distanceAt(mid) < distance) low = mid;
+    else high = mid;
+  }
+  return (low + high) / 2;
+}
+
 const stationDistance = distanceAt(25);
 const previewSeconds = localPreview("start") === "station" ? 20 : 0;
 let timeOfDay = selectTimeOfDay();
@@ -100,7 +151,7 @@ let ready = true;
 let lastTimestamp = null;
 let spawnTimer = 0;
 let elapsedRunSeconds = previewSeconds;
-let currentSpeed = BASE_SPEED + (MAX_SPEED - BASE_SPEED) * previewSeconds / SPEED_RAMP_SECONDS;
+let currentSpeed = speedAt(previewSeconds);
 let distancePixels = distanceAt(previewSeconds);
 let coinCount = 0;
 let lastDisplayedScore = -1;
@@ -130,6 +181,7 @@ const player = {
 };
 
 const activeRow = {
+  lead: 0,
   active: false,
   y: 0,
   height: 0,
@@ -169,14 +221,8 @@ function layoutRandom() {
 
 // Integrate the speed curve over the normal half-second cooldown at the
 // exact row boundary. A late frame must never shift the next spawn.
-function speedAtDistance(d) {
-  return Math.min(MAX_SPEED, Math.sqrt(BASE_SPEED ** 2 + 2 * dailyAcceleration * d));
-}
-const dailyAcceleration = (MAX_SPEED - BASE_SPEED) / SPEED_RAMP_SECONDS;
 function nextDailyStart(end) {
-  const speed = speedAtDistance(end);
-  const ramp = Math.min(SPAWN_DELAY_SECONDS, (MAX_SPEED-speed)/dailyAcceleration);
-  return end + speed*ramp + dailyAcceleration*ramp*ramp/2 + MAX_SPEED*(SPAWN_DELAY_SECONDS-ramp);
+  return distanceAt(secondsAtDistance(end) + SPAWN_DELAY_SECONDS);
 }
 
 /**
@@ -196,14 +242,13 @@ function getShuffledLanes() {
 /**
  * Picks a row pattern based on current difficulty: 1 blocked lane early, adding 2 blocked lanes later.
  */
-function pickRowPattern() {
-  const seconds = daily ? (speedAtDistance(daily.rowStart)-BASE_SPEED)/dailyAcceleration : elapsedRunSeconds;
+function pickRowPattern(seconds) {
   if (seconds < DOUBLE_BLOCK_START_SECONDS) {
     return SINGLE_BLOCK_PATTERNS[Math.floor(layoutRandom() * SINGLE_BLOCK_PATTERNS.length)];
   }
 
   const rampProgress = Math.min(
-    (seconds - DOUBLE_BLOCK_START_SECONDS) / (SPEED_RAMP_SECONDS - DOUBLE_BLOCK_START_SECONDS),
+    (seconds - DOUBLE_BLOCK_START_SECONDS) / (DOUBLE_BLOCK_RAMP_END - DOUBLE_BLOCK_START_SECONDS),
     1
   );
   const doubleBlockChance = 0.4 + 0.35 * rampProgress;
@@ -218,7 +263,7 @@ function pickRowPattern() {
 /**
  * Spawns an occasional trail of 3-5 coins in one of the open lanes to hint at a safe route.
  */
-function spawnCoinTrail(openLanes) {
+function spawnCoinTrail(openLanes, lead = 0) {
   if (openLanes.length === 0 || layoutRandom() >= COIN_TRAIL_CHANCE) {
     return;
   }
@@ -229,7 +274,7 @@ function spawnCoinTrail(openLanes) {
   for (let i = 0; i < count; i++) {
     coins.push({
       lane,
-      y: -COIN_SIZE - i * COIN_SPACING
+      y: -lead - COIN_SIZE - i * COIN_SPACING
     });
   }
 }
@@ -243,8 +288,10 @@ const departingTrains = [];
 // Fixed, once per run. All distances are measured at the runner's feet.
 const rooftop = {lane: 2, start: 1300, nose: 1620, tail: 2100, end: 2720,
   riding: false, level: 0, collected: 0, trail: [1680,1770,1860,1950,2040]};
-const RAMP_ENTRANCE_BUFFER = 300;
-const RAMP_EXIT_BUFFER = 460; // >= 1.06 s clear exit after landing at MAX_SPEED (432 px/s)
+// Preserve a clear ground approach and landing even at the speed cap.
+const RAMP_ENTRANCE_BUFFER = Math.ceil(MAX_SPEED * 1.1);
+const RAMP_EXIT_BUFFER = Math.ceil(MAX_SPEED * 1.1);
+const APPROACH_SECONDS = 1.4;
 
 /**
  * Returns the world-distance span reserved for the ramp, parked train roof, and landing exit.
@@ -314,6 +361,7 @@ function trySpawnMovingTrain(lane, spawnDistance = distancePixels, obstacleTop =
     candidate !== lane && !isLaneReservedAt(candidate, spawnDistance, obstacleTop, template.height)
   );
   activeRow.height = template.height;
+  activeRow.lead = 0;
   activeRow.y = obstacleTop;
   activeRow.active = true;
   spawnTimer = 0;
@@ -346,7 +394,7 @@ function getRowObstacleTopY(item) {
 
   // Extend only the distant approach. At 420 the extra distance, velocity
   // and acceleration are zero, well before the first possible contact (504).
-  const f = Math.max(0, front / 420);
+  const f = Math.max(0, (front + activeRow.lead) / (420 + activeRow.lead));
   const extraDepth = 1.4 * (1 - f) ** 3 / (f + .002);
   return front - item.height - extraDepth / DEPTH_PER_UNIT;
 }
@@ -355,12 +403,16 @@ function getRowObstacleTopY(item) {
  * Spawns a new obstacle row, reserving the rooftop route and keeping at least 1 ground lane open.
  */
 function spawnRow(spawnDistance = distancePixels) {
+  const seconds = daily ? secondsAtDistance(spawnDistance) : elapsedRunSeconds;
+  // Increase spacing only when the existing approach is too short. Leave
+  // the collision zone untouched and move the coin trail back with its row.
+  const lead = Math.max(0, Math.ceil(speedAt(seconds + APPROACH_SECONDS) * APPROACH_SECONDS - player.y));
   const maxTemplateHeight = OBSTACLE_TYPES.tall.height;
   const eligibleLanes = getShuffledLanes().filter(
-    (lane) => !isLaneReservedAt(lane, spawnDistance, -maxTemplateHeight, maxTemplateHeight)
+    (lane) => !isLaneReservedAt(lane, spawnDistance, -maxTemplateHeight - lead, maxTemplateHeight)
   );
 
-  let pattern = pickRowPattern();
+  let pattern = pickRowPattern(seconds);
   const maxBlockedLanes = Math.max(1, eligibleLanes.length - 1);
   if (pattern.length > maxBlockedLanes) {
     pattern = SINGLE_BLOCK_PATTERNS[Math.floor(layoutRandom() * SINGLE_BLOCK_PATTERNS.length)];
@@ -388,11 +440,12 @@ function spawnRow(spawnDistance = distancePixels) {
   activeRow.obstacles = rowObstacles;
   activeRow.openLanes = openLanes;
   activeRow.height = maxHeight;
-  activeRow.y = -maxHeight;
+  activeRow.lead = lead;
+  activeRow.y = -maxHeight - lead;
   activeRow.active = true;
   spawnTimer = 0;
 
-  spawnCoinTrail(openLanes);
+  spawnCoinTrail(openLanes, lead);
 }
 
 /**
@@ -601,7 +654,7 @@ function updateHud() {
     coinValue.textContent = String(coinCount);
   }
 
-  const speedMultiplier = (currentSpeed / BASE_SPEED).toFixed(1);
+  const speedMultiplier = (currentSpeed / BASE_SPEED).toFixed(2).replace(/(\.\d)0$/, "$1");
   if (speedMultiplier !== lastDisplayedSpeed) {
     lastDisplayedSpeed = speedMultiplier;
     speedValue.textContent = speedMultiplier;
@@ -624,7 +677,7 @@ function resetGame() {
   currentLane = 1;
   spawnTimer = 0;
   elapsedRunSeconds = daily ? 0 : previewSeconds;
-  currentSpeed = BASE_SPEED + (MAX_SPEED - BASE_SPEED) * elapsedRunSeconds / SPEED_RAMP_SECONDS;
+  currentSpeed = speedAt(elapsedRunSeconds);
   distancePixels = distanceAt(elapsedRunSeconds);
   coinCount = 0;
   coins = [];
@@ -682,13 +735,12 @@ function updateJump(deltaSeconds) {
   }
 }
 
-/**
- * Ramps speed smoothly from BASE_SPEED to 1.6x over 45 seconds, then caps it.
- */
 function updateSpeed(deltaSeconds) {
-  elapsedRunSeconds = Math.min(elapsedRunSeconds + deltaSeconds, SPEED_RAMP_SECONDS);
-  const progress = elapsedRunSeconds / SPEED_RAMP_SECONDS;
-  currentSpeed = BASE_SPEED + (MAX_SPEED - BASE_SPEED) * progress;
+  const previous = elapsedRunSeconds;
+  elapsedRunSeconds += deltaSeconds;
+  currentSpeed = speedAt(elapsedRunSeconds);
+  return previous >= capTime ? MAX_SPEED * deltaSeconds :
+    distanceAt(elapsedRunSeconds) - distanceAt(previous);
 }
 
 /**
@@ -726,11 +778,10 @@ function updateCoins(frameDistance) {
  * Advances speed, slide, jump, distance, road markings, obstacle, coins, and spawn timer.
  */
 function update(deltaSeconds) {
-  updateSpeed(deltaSeconds);
+  const frameDistance = updateSpeed(deltaSeconds);
   updateSlide(deltaSeconds);
   updateJump(deltaSeconds);
 
-  const frameDistance = currentSpeed * deltaSeconds;
   updateRoof(distancePixels + frameDistance);
   // Keep the trailing edge moving after the row releases its spawn slot.
   // Once it crosses the camera plane every vertex is behind the viewer.
@@ -756,7 +807,7 @@ function update(deltaSeconds) {
       activeRow.obstacles = [];
       spawnTimer = SPAWN_DELAY_SECONDS;
       if (daily) {
-        const end = daily.rowStart + ROAD_LENGTH + activeRow.height;
+        const end = daily.rowStart + ROAD_LENGTH + activeRow.height + activeRow.lead;
         daily.rowStart = nextDailyStart(end);
       }
     }
@@ -1043,8 +1094,8 @@ function handleTouchCancel(event) {
  */
 function handleVisibilityChange() {
   effects?.silence(document.hidden || isMuted);
+  lastTimestamp = null;
   if (document.hidden) {
-    lastTimestamp = null;
     downKeyHeld = false;
     activeTouchId = null;
     swipeTriggered = false;
@@ -1063,7 +1114,7 @@ function gameLoop(timestamp) {
   const deltaSeconds = Math.min(Math.max(rawDeltaSeconds, 0), MAX_DELTA_SECONDS);
   lastTimestamp = timestamp;
 
-  if (!ready && !isGameOver) {
+  if (!ready && !isGameOver && !document.hidden) {
     const wasAirborne = player.jumpHeight > 0 || player.jumpVelocity !== 0;
     update(deltaSeconds);
     const foot = render();
@@ -1085,7 +1136,7 @@ function gameLoop(timestamp) {
 function openingRow() {
   const preferredLane = canSpawnMovingTrain(2, distancePixels) ? 2 : 0;
   Object.assign(activeRow, {
-    active: true, height: OBSTACLE_TYPES.tall.height, y: -OBSTACLE_TYPES.tall.height,
+    active: true, lead: 0, height: OBSTACLE_TYPES.tall.height, y: -OBSTACLE_TYPES.tall.height,
     openLanes: [0, 1, 2].filter((lane) => lane !== preferredLane && !isLaneReservedAt(lane, distancePixels, -OBSTACLE_TYPES.tall.height, OBSTACLE_TYPES.tall.height)),
     obstacles: [{ ...OBSTACLE_TYPES.tall, lane: preferredLane }]
   });

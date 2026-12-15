@@ -64,6 +64,7 @@ export async function createRunner(){
       turnStart=landing=-Infinity
       airborne=false
     }
+    const travelled=Math.max(0,distance-last)
     last=distance
     if(currentLane!==lane){
       turnFrom=bank
@@ -104,7 +105,10 @@ export async function createRunner(){
       // Follow one point of the scrolling road under the shoe. During flight
       // return it forward in an arc, easing out of and into the stance.
       const f=Math.max(0,(d-stance)/(stride-2*stance))
-      if(!jumping&&!slide&&f===0)planted=side
+      // A capped 50 ms frame can advance 24.3 units, just beyond the
+      // 24-unit stance. Count a contact crossed between sampled poses.
+      const crossed=d+stance<travelled && travelled<stride/2
+      if(!jumping&&!slide&&(f===0||crossed))planted=side
       const ground=f===0?d:stance+3*Math.sin(Math.PI*2*f)-2*stance*smooth(f)
       const ratio=1/(1-.446*travel*ground)
       const dy=900*.446*(ratio-1)
