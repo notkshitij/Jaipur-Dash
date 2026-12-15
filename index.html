@@ -23,6 +23,10 @@
   <link rel="icon" type="image/png" sizes="1024x1024" href="assets/logo/jaipur-dash-icon.png" />
   <link rel="apple-touch-icon" href="assets/logo/jaipur-dash-icon.png" />
   <link rel="stylesheet" href="style.css?v=logo-1" />
+  <link rel="preload" as="image" href="preview/runner.png" fetchpriority="high" />
+  <link rel="preload" as="script" href="game.js" fetchpriority="low" />
+  <link rel="preload" as="fetch" href="assets/models/jaipur-train.glb" crossorigin="anonymous" fetchpriority="low" />
+  <link rel="preload" as="fetch" href="assets/models/runner-rig.glb" crossorigin="anonymous" fetchpriority="low" />
 </head>
 <body>
   <main class="container">
@@ -34,7 +38,7 @@
     </div>
     <div class="stage">
       <canvas id="gameCanvas" width="360" height="600"></canvas>
-      <img id="startLogo" src="assets/logo/jaipur-dash-logo.svg" alt="Jaipur Dash" width="1200" height="900" />
+      <img id="startLogo" src="assets/logo/jaipur-dash-logo.svg" alt="Jaipur Dash" width="1200" height="900" fetchpriority="high" decoding="sync" />
       <button id="startButton" aria-label="Tap to Run"></button>
       <p id="startCredit">Game developed by Kshitij Jain</p>
       <button id="dailyButton" type="button" hidden>Daily Run</button>
