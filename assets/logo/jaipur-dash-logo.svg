@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" width="1200" height="900">
+  <defs>
+    <clipPath id="archInnerClip">
+      <path d="M 248 860 L 248 540 C 248 432, 304 368, 368 332 C 424 300, 474 276, 512 228 C 550 276, 600 300, 656 332 C 720 368, 776 432, 776 540 L 776 860 Z"/>
+    </clipPath>
+  </defs>
+  <!-- Arch emblem centered at top -->
+  <g transform="translate(600 258) scale(0.58) translate(-512 -512)">
+    <path d="M 148 884 L 148 530 C 148 395, 224 316, 294 274 C 365 232, 448 205, 512 140 C 576 205, 659 232, 730 274 C 800 316, 876 395, 876 530 L 876 884 Z" fill="#24142E" stroke="#24142E" stroke-width="40" stroke-linejoin="round"/><rect x="108" y="838" width="808" height="76" rx="18" fill="#24142E"/>
+    <path d="M 148 884 L 148 530 C 148 395, 224 316, 294 274 C 365 232, 448 205, 512 140 C 576 205, 659 232, 730 274 C 800 316, 876 395, 876 530 L 876 884 Z" fill="#E87A90"/>
+    <path d="M 248 860 L 248 540 C 248 432, 304 368, 368 332 C 424 300, 474 276, 512 228 C 550 276, 600 300, 656 332 C 720 368, 776 432, 776 540 L 776 860 Z" fill="#24142E"/>
+    <g clip-path="url(#archInnerClip)">
+    <polygon points="334.6,772.0 385.8,772.0 377.1,808.0 322.4,808.0" fill="#E87A90"/>
+    <polygon points="486.4,772.0 537.6,772.0 539.4,808.0 484.6,808.0" fill="#E87A90"/>
+    <polygon points="638.2,772.0 689.4,772.0 701.6,808.0 646.9,808.0" fill="#E87A90"/>
+    <polygon points="376.7,648.0 415.8,648.0 408.5,678.0 366.5,678.0" fill="#E87A90"/>
+    <polygon points="492.5,648.0 531.5,648.0 533.0,678.0 491.0,678.0" fill="#E87A90"/>
+    <polygon points="608.2,648.0 647.3,648.0 657.5,678.0 615.5,678.0" fill="#E87A90"/>
+    <polygon points="410.7,548.0 439.9,548.0 434.1,572.0 402.6,572.0" fill="#E87A90"/>
+    <polygon points="497.4,548.0 526.6,548.0 527.8,572.0 496.2,572.0" fill="#E87A90"/>
+    <polygon points="584.1,548.0 613.3,548.0 621.4,572.0 589.9,572.0" fill="#E87A90"/>
+    <polygon points="438.6,466.0 459.8,466.0 455.4,484.0 432.5,484.0" fill="#E87A90"/>
+    <polygon points="501.4,466.0 522.6,466.0 523.5,484.0 500.5,484.0" fill="#E87A90"/>
+    <polygon points="564.2,466.0 585.4,466.0 591.5,484.0 568.6,484.0" fill="#E87A90"/>
+    <polygon points="460.3,402.0 475.2,402.0 472.1,415.0 455.9,415.0" fill="#E87A90"/>
+    <polygon points="504.5,402.0 519.5,402.0 520.1,415.0 503.9,415.0" fill="#E87A90"/>
+    <polygon points="548.8,402.0 563.7,402.0 568.1,415.0 551.9,415.0" fill="#E87A90"/>
+    <polygon points="490.0,305.0 496.1,305.0 315.5,862.0 286.5,862.0" fill="#24142E"/>
+    <polygon points="492.0,305.0 494.1,305.0 311.0,862.0 291.0,862.0" fill="#F6C344"/>
+    <polygon points="495.9,305.0 502.0,305.0 381.5,862.0 352.5,862.0" fill="#24142E"/>
+    <polygon points="497.9,305.0 500.0,305.0 377.0,862.0 357.0,862.0" fill="#F6C344"/>
+    <polygon points="506.0,305.0 512.1,305.0 493.5,862.0 464.5,862.0" fill="#24142E"/>
+    <polygon points="508.0,305.0 510.1,305.0 489.0,862.0 469.0,862.0" fill="#F6C344"/>
+    <polygon points="511.9,305.0 518.0,305.0 559.5,862.0 530.5,862.0" fill="#24142E"/>
+    <polygon points="513.9,305.0 516.0,305.0 555.0,862.0 535.0,862.0" fill="#F6C344"/>
+    <polygon points="522.0,305.0 528.1,305.0 671.5,862.0 642.5,862.0" fill="#24142E"/>
+    <polygon points="524.0,305.0 526.1,305.0 667.0,862.0 647.0,862.0" fill="#F6C344"/>
+    <polygon points="527.9,305.0 534.0,305.0 737.5,862.0 708.5,862.0" fill="#24142E"/>
+    <polygon points="529.9,305.0 532.0,305.0 733.0,862.0 713.0,862.0" fill="#F6C344"/>
+    </g>
+    <rect x="128" y="858" width="768" height="36" rx="8" fill="#E87A90"/>
+  </g>
+  <!-- Forward-leaning wordmark: JAIPUR -->
+  <g transform="translate(325.5 505.0) skewX(-9)">
+    <path d="M 48 0 H 72 V 82 L 56 100 H 16 L 0 82 V 58 H 24 V 76 H 48 Z" transform="translate(0.0, 0) scale(1.1800)" fill="#24142E" fill-rule="evenodd" stroke="#24142E" stroke-width="20.34" stroke-linejoin="round"/>
+      <path d="M 16 0 H 62 L 78 18 V 100 H 54 V 70 H 24 V 100 H 0 V 18 Z M 24 22 V 48 H 54 V 22 Z" transform="translate(103.0, 0) scale(1.1800)" fill="#24142E" fill-rule="evenodd" stroke="#24142E" stroke-width="20.34" stroke-linejoin="round"/>
+      <path d="M 0 0 H 28 V 100 H 0 Z" transform="translate(213.0, 0) scale(1.1800)" fill="#24142E" fill-rule="evenodd" stroke="#24142E" stroke-width="20.34" stroke-linejoin="round"/>
+      <path d="M 0 0 H 58 L 74 16 V 48 L 58 64 H 24 V 100 H 0 Z M 24 22 V 42 H 50 V 22 Z" transform="translate(264.0, 0) scale(1.1800)" fill="#24142E" fill-rule="evenodd" stroke="#24142E" stroke-width="20.34" stroke-linejoin="round"/>
+      <path d="M 0 0 H 24 V 76 H 52 V 0 H 76 V 82 L 60 100 H 16 L 0 82 Z" transform="translate(369.4, 0) scale(1.1800)" fill="#24142E" fill-rule="evenodd" stroke="#24142E" stroke-width="20.34" stroke-linejoin="round"/>
+      <path d="M 0 0 H 58 L 74 16 V 44 L 58 58 L 78 100 H 52 L 34 62 H 24 V 100 H 0 Z M 24 22 V 40 H 50 V 22 Z" transform="translate(477.0, 0) scale(1.1800)" fill="#24142E" fill-rule="evenodd" stroke="#24142E" stroke-width="20.34" stroke-linejoin="round"/>
+    <path d="M 48 0 H 72 V 82 L 56 100 H 16 L 0 82 V 58 H 24 V 76 H 48 Z" transform="translate(0.0, 0) scale(1.1800)" fill="#E87A90" fill-rule="evenodd"/>
+      <path d="M 16 0 H 62 L 78 18 V 100 H 54 V 70 H 24 V 100 H 0 V 18 Z M 24 22 V 48 H 54 V 22 Z" transform="translate(103.0, 0) scale(1.1800)" fill="#E87A90" fill-rule="evenodd"/>
+      <path d="M 0 0 H 28 V 100 H 0 Z" transform="translate(213.0, 0) scale(1.1800)" fill="#E87A90" fill-rule="evenodd"/>
+      <path d="M 0 0 H 58 L 74 16 V 48 L 58 64 H 24 V 100 H 0 Z M 24 22 V 42 H 50 V 22 Z" transform="translate(264.0, 0) scale(1.1800)" fill="#E87A90" fill-rule="evenodd"/>
+      <path d="M 0 0 H 24 V 76 H 52 V 0 H 76 V 82 L 60 100 H 16 L 0 82 Z" transform="translate(369.4, 0) scale(1.1800)" fill="#E87A90" fill-rule="evenodd"/>
+      <path d="M 0 0 H 58 L 74 16 V 44 L 58 58 L 78 100 H 52 L 34 62 H 24 V 100 H 0 Z M 24 22 V 40 H 50 V 22 Z" transform="translate(477.0, 0) scale(1.1800)" fill="#E87A90" fill-rule="evenodd"/>
+  </g>
+  <!-- Forward-leaning wordmark: DASH -->
+  <g transform="translate(307.7 655.0) skewX(-9)">
+    <path d="M 0 0 H 56 L 78 22 V 78 L 56 100 H 0 Z M 24 22 V 78 H 50 L 54 72 V 28 L 50 22 Z" transform="translate(0.0, 0) scale(1.7800)" fill="#24142E" fill-rule="evenodd" stroke="#24142E" stroke-width="15.73" stroke-linejoin="round"/>
+      <path d="M 16 0 H 62 L 78 18 V 100 H 54 V 70 H 24 V 100 H 0 V 18 Z M 24 22 V 48 H 54 V 22 Z" transform="translate(162.8, 0) scale(1.7800)" fill="#24142E" fill-rule="evenodd" stroke="#24142E" stroke-width="15.73" stroke-linejoin="round"/>
+      <path d="M 16 0 H 74 V 22 H 24 V 39 H 58 L 74 55 V 84 L 58 100 H 0 V 78 H 50 V 61 H 16 L 0 45 V 16 Z" transform="translate(325.7, 0) scale(1.7800)" fill="#24142E" fill-rule="evenodd" stroke="#24142E" stroke-width="15.73" stroke-linejoin="round"/>
+      <path d="M 0 0 H 24 V 38 H 52 V 0 H 76 V 100 H 52 V 62 H 24 V 100 H 0 Z" transform="translate(481.4, 0) scale(1.7800)" fill="#24142E" fill-rule="evenodd" stroke="#24142E" stroke-width="15.73" stroke-linejoin="round"/>
+    <path d="M 0 0 H 56 L 78 22 V 78 L 56 100 H 0 Z M 24 22 V 78 H 50 L 54 72 V 28 L 50 22 Z" transform="translate(0.0, 0) scale(1.7800)" fill="#F6C344" fill-rule="evenodd"/>
+      <path d="M 16 0 H 62 L 78 18 V 100 H 54 V 70 H 24 V 100 H 0 V 18 Z M 24 22 V 48 H 54 V 22 Z" transform="translate(162.8, 0) scale(1.7800)" fill="#F6C344" fill-rule="evenodd"/>
+      <path d="M 16 0 H 74 V 22 H 24 V 39 H 58 L 74 55 V 84 L 58 100 H 0 V 78 H 50 V 61 H 16 L 0 45 V 16 Z" transform="translate(325.7, 0) scale(1.7800)" fill="#F6C344" fill-rule="evenodd"/>
+      <path d="M 0 0 H 24 V 38 H 52 V 0 H 76 V 100 H 52 V 62 H 24 V 100 H 0 Z" transform="translate(481.4, 0) scale(1.7800)" fill="#F6C344" fill-rule="evenodd"/>
+  </g>
+</svg>
