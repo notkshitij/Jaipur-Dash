@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jaipur Dash</title>
+  <link rel="icon" type="image/svg+xml" href="assets/logo/jaipur-dash-icon.svg" />
+  <link rel="icon" type="image/png" sizes="1024x1024" href="assets/logo/jaipur-dash-icon.png" />
+  <link rel="apple-touch-icon" href="assets/logo/jaipur-dash-icon.png" />
+  <link rel="stylesheet" href="style.css?v=logo-1" />
+</head>
+<body>
+  <main class="container">
+    
+    <div class="hud" hidden aria-live="off">
+      <span>Dist: <strong id="scoreValue">0</strong> m</span>
+      <span>Coins: <strong id="coinValue">0</strong></span>
+      <span><strong id="speedValue">1.0</strong>&times;</span>
+    </div>
+    <div class="stage">
+      <canvas id="gameCanvas" width="360" height="600"></canvas>
+      <img id="startLogo" src="assets/logo/jaipur-dash-logo.svg" alt="Jaipur Dash" width="1200" height="900" />
+      <button id="startButton" aria-label="Tap to Run"></button>
+      <p id="startCredit">Game developed by Kshitij Jain</p>
+      <button id="dailyButton" type="button" hidden>Daily Run</button>
+      <button id="muteButton" class="mute-button" type="button" aria-pressed="false" hidden>Sound: On</button>
+      <div id="gameOverOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="resultTitle" aria-describedby="results resultMessage">
+        <section class="result-card">
+          <p id="dailyDate" hidden></p>
+          <h2 id="resultTitle">Game Over</h2>
+          <dl id="results">
+            <div class="final-score"><dt>Final score</dt><dd id="finalScore"></dd></div>
+            <div><dt>Coins this run</dt><dd id="runCoins"></dd></div>
+            <div><dt id="bestLabel">Best score</dt><dd id="bestScore"></dd></div>
+          </dl>
+          <p id="resultMessage" hidden></p>
+          <button id="restartButton" type="button">Run Again <kbd aria-hidden="true">Enter ↵</kbd></button>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="game-audio.js"></script>
+  <script type="module" src="assets/game.min.js"></script>
+</body>
+</html>
