@@ -74,7 +74,16 @@ function runner(image,lift,slide){
   g.translate(0,-lift)
   // Enlarge about the foot anchor, after the unscaled jump translation.
   g.scale(1.1,1.1)
-  if(slide)g.scale(1.15,.44)
+  if(slide){
+    // A seated silhouette for browsers without the 3D rig.
+    poly([[-19,-10],[-63,-44],[-57,-53],[5,-30],[24,-48],[37,-39],[21,-7]],'#313447')
+    rect(-69,-56,19,11,'#f3e1cb',4)
+    rect(24,-45,15,9,'#f3e1cb',4)
+    poly([[-19,-7],[-30,-32],[8,-60],[39,-40],[24,-6]],'#197979')
+    poly([[15,-44],[32,-46],[54,-6],[39,-3]],'#288b89')
+    dot(15,-51,21,'#382429')
+    return
+  }
   const width=220*image.naturalWidth/image.naturalHeight
   g.drawImage(image,-width/2,-197,width,220)
 }
@@ -133,12 +142,12 @@ try{
   trainBounds=new T.Box3().setFromObject(model,true)
   const carriage=batchCarriage(model)
   // Two blocked lanes per row, plus at most one outgoing row. The fixed
-  // rooftop train only overlaps the opening row, before double blocks.
+  // rooftop train also shares this pool.
   trains=[carriage,carriage.clone(),carriage.clone(),carriage.clone()]
   scene.add(...trains,sun,fill)
 }catch(error){console.warn('Using original obstacle box',error)}
 const camera=new T.PerspectiveCamera(50,1,.1,50000)
-function draw({rooftop,roofLift,timeOfDay,ready,stationDistance,distancePixels,coinCount,currentLane,lanePosition,player,coins,activeRow,getRowObstacleTopY,departingTrains,travel,spawnDepth,coinSize,score}){
+function draw({rooftop,roofLift,timeOfDay,ready,stationDistance,distancePixels,elapsedRunSeconds,coinCount,currentLane,lanePosition,player,coins,activeRow,getRowObstacleTopY,departingTrains,travel,spawnDepth,coinSize,score}){
 const W=innerWidth,H=innerHeight,X=W/2,Y=H*.376,S=H/900
 if(c.width!==W||c.height!==H||renderer && renderer.domElement.width!==W){
   c.width=W;c.height=H
@@ -633,11 +642,9 @@ function maintenance(item,x,w,t,back){
   }
   g.restore()
 }
-// Composite the outgoing row separately so the camera never enters it.
-// Both trains in a row share a tail, and therefore the same opacity.
-let passingOpacity=1, passingStart=-1
-function drawTrain(item,tail,heightScale=1){
-  const opacity=1-T.MathUtils.smoothstep(tail,player.y+player.height,690)
+// Only the incoming row fades in. Draw all opaque carriages first.
+let entryOpacity=1, entryStart=-1
+function drawTrain(item,tail,heightScale=1,opacity=1){
   if(opacity<=0)return
   // Convert both ends to camera-space distances before projection. The
   // nose may cross the near plane while the rear is still on screen.
@@ -649,8 +656,12 @@ function drawTrain(item,tail,heightScale=1){
   // Conservative rejection: even the farthest, highest or innermost point
   // must clear the bottom or side before returning the mesh to the pool.
   const roof=(trainBounds?.max.y??3.85)*heightScale
+  // The centre rail points straight at the lens. Once the carriage clears
+  // the runner, carry its roof below the frame before it reaches the lens.
+  // Outer rails already lead out through the sides by perspective.
+  const drop=center===0 ? roof*T.MathUtils.smoothstep(tail,player.y+player.height/2,710) : 0
   const halfWidth=trainBounds?Math.max(-trainBounds.min.x,trainBounds.max.x):1.5
-  if(Y+(camH-roof)*rearScale>H+1 || (Math.abs(center)-halfWidth)*rearScale>X+1)return
+  if(Y+(camH+drop-roof)*rearScale>H+1 || (Math.abs(center)-halfWidth)*rearScale>X+1)return
   if(nose>0){
     const t=focal*camH/nose
     if(Y+t<H*1.3)local(laneX(item.lane,t),Y+t,1,()=>{
@@ -659,20 +670,20 @@ function drawTrain(item,tail,heightScale=1){
   }
   if(renderer&&!renderer.getContext().isContextLost()){
     if(opacity<1){
-      if(passingStart<0)passingStart=trainCount
-      passingOpacity=opacity
+      if(entryStart<0)entryStart=trainCount
+      entryOpacity=opacity
     }
     const model=trains[trainCount++]
     model.visible=true
     model.scale.y=heightScale
     model.scale.z=(rear-nose)/(trainBounds.max.z-trainBounds.min.z)
-    model.position.set(center,0,-nose-trainBounds.max.z*model.scale.z)
+    model.position.set(center,-drop,-nose-trainBounds.max.z*model.scale.z)
   }else{
     // Same bounds for the fallback, including a partially clipped nose.
     g.save()
     g.globalAlpha*=opacity
     const scale=focal/Math.max(camera.near,nose)
-    const frontY=Y+(camH-roof)*scale,backY=Y+(camH-roof)*rearScale
+    const frontY=Y+(camH+drop-roof)*scale,backY=Y+(camH+drop-roof)*rearScale
     const left=center-halfWidth,right=center+halfWidth
     poly([[X+left*rearScale,backY],[X+right*rearScale,backY],
       [X+right*scale,frontY],[X+left*scale,frontY]],item.accentColor)
@@ -680,29 +691,16 @@ function drawTrain(item,tail,heightScale=1){
     g.restore()
   }
 }
-function obstacle(item){
+function obstacle(item,shadowOnly=false){
   const top=getRowObstacleTopY(item)
-  if(item.type==='tall')return drawTrain(item,top)
+  const entry=T.MathUtils.smoothstep(activeRow.y+activeRow.height+activeRow.lead,0,135)
+  if(item.type==='tall')return shadowOnly?undefined:drawTrain(item,top,1,entry)
   const t=depth(top+item.height),back=depth(top),x=laneX(item.lane,t)
   const w=K*t*(item.type==="overhead"?.58:.51)
   g.save()
-  g.globalAlpha=Math.min(1,Math.max(0,(600-top)/40))
-  local(x,Y+t,1,()=>{g.scale(1,.22);glow(0,-12,K*t*.46,'#100e25ff')})
-  maintenance(item,x,w,t,back)
-  // Keep the action cue above the runner's head on the centre track.
-  const remaining=player.y-activeRow.y-activeRow.height
-  if(remaining>100){
-    g.globalAlpha*=Math.min(1,(remaining-100)/100,t/(H*.11))
-    const up=item.type==='low'
-    const r=Math.min(w*.28,H*.024)
-    const y=Y+t-(up?45:59)*178*S*t/(playerDepth*56)-r*1.6
-    local(x,y,r,()=>{
-      g.fillStyle='#222036'
-      g.beginPath();g.arc(0,0,1,0,tau);g.fill()
-      g.scale(1,up?1:-1)
-      poly([[-.7,0],[0,-.65],[.7,0],[.7,.52],[0,-.12],[-.7,.52]],'#ffdc54')
-    })
-  }
+  g.globalAlpha=entry*Math.min(1,Math.max(0,(600-top)/40))
+  if(shadowOnly)local(x,Y+t,1,()=>{g.scale(1,.22);glow(0,-12,K*t*.46,'#100e25ff')})
+  else maintenance(item,x,w,t,back)
   g.restore()
 }
 let planted=0
@@ -725,7 +723,7 @@ function drawRunner(){
       g.restore()
     }
     if(animateRunner&&!ready&&distancePixels>0){
-      planted=animateRunner(g,glow,distancePixels,currentLane,player,travel,(lanePosition-1)*K*2/3,player.jumpHeight*178/56,stallLight)
+      planted=animateRunner(g,glow,distancePixels,elapsedRunSeconds,currentLane,player,travel,(lanePosition-1)*K*2/3,player.jumpHeight*178/56,stallLight)
       return
     }
     // Drive the pose from the existing trajectory, reversing it for landing.
@@ -766,24 +764,25 @@ if(deck.visible){
 const behind=activeRow.active && activeRow.obstacles.some(o=>
   o.type==='overhead' && o.lane===Math.round(lanePosition) &&
   (player.isSliding || activeRow.y>player.y+player.height))
+if(activeRow.active)for(const item of activeRow.obstacles)obstacle(item,true)
 if(behind)drawRunner()
-if(activeRow.active)for(const item of activeRow.obstacles)obstacle(item)
 for(const pass of departingTrains)drawTrain(pass.item,pass.tail)
+if(activeRow.active)for(const item of activeRow.obstacles)obstacle(item)
 if(renderer && !renderer.getContext().isContextLost() && (trainCount || deck.visible)){
-  const solidCount=passingStart<0?trainCount:passingStart
+  const solidCount=entryStart<0?trainCount:entryStart
   if(solidCount || deck.visible){
     for(let i=solidCount;i<trainCount;i++)trains[i].visible=false
     renderer.render(scene,camera)
     g.drawImage(renderer.domElement,0,0)
   }
-  if(passingStart>=0){
+  if(entryStart>=0){
     const showDeck=deck.visible
     deck.visible=false
-    for(let i=0;i<trainCount;i++)trains[i].visible=i>=passingStart
+    for(let i=0;i<trainCount;i++)trains[i].visible=i>=entryStart
     renderer.render(scene,camera)
     deck.visible=showDeck
     g.save()
-    g.globalAlpha=passingOpacity
+    g.globalAlpha=entryOpacity
     g.drawImage(renderer.domElement,0,0)
     g.restore()
   }
