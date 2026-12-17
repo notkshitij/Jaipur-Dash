@@ -9,13 +9,13 @@ const restartButton = document.getElementById("restartButton");
 
 const LANE_COUNT = 3;
 const ROAD_LENGTH = 600; // Simulation coordinates never depend on screen size.
-const BASE_SPEED = 365; // simulation pixels per second
+const BASE_SPEED = 405; // simulation pixels per second
 const MAX_SPEED_MULTIPLIER = 1.65;
 const MAX_SPEED = BASE_SPEED * MAX_SPEED_MULTIPLIER;
-const DOUBLE_BLOCK_RAMP_END = 40;
+const DOUBLE_BLOCK_RAMP_END = 35;
 const PIXELS_PER_METER = 20;
 const MAX_DELTA_SECONDS = 0.05;
-const SPAWN_DELAY_SECONDS = 0.24;
+const SPAWN_DELAY_SECONDS = 0.20;
 const DOUBLE_BLOCK_START_SECONDS = 6;
 const COIN_TRAIL_CHANCE = 0.50;
 const JUMP_SPEED = 560; // pixels per second upward
@@ -84,7 +84,7 @@ function changeLane(direction) {
 
 function updateLane(dt) {
   laneTime += dt;
-  const duration = .165 * Math.max(.45, Math.abs(currentLane - laneFrom));
+  const duration = .15 * Math.max(.45, Math.abs(currentLane - laneFrom));
   const t = Math.min(1, laneTime / duration);
   lanePosition = laneFrom + (currentLane - laneFrom) * t * t * (3 - 2 * t);
 }
@@ -167,10 +167,68 @@ let distancePixels = distanceAt(previewSeconds);
 let coinCount = 0;
 const powers = ["Magnet", "Shield", "Double", "Board"];
 function newRewards() {
-  return {bonus:0, streak:0, combo:1, row:0, nextPickup:4, powerIndex:0, Magnet:0, Shield:0, Double:0, Board:0,
+  return {clock:0, chase:0, chaseCooldown:0, copLane:1, grace:0, revived:false,
+    nextEvent:8, eventTime:0, eventCount:0,
+    bonus:0, streak:0, combo:1, trainCount:0, row:0, nextPickup:4, powerIndex:0, Magnet:0, Shield:0, Double:0, Board:0,
     fever:0, notice:"", flash:0, dodge:null, pickup:null};
 }
 let rewards = newRewards();
+function startPursuit() {
+  rewards.chase = 7;
+  rewards.chaseCooldown = 25;
+  rewards.combo = 1;
+  rewards.streak = 0;
+  announce("POLICE CHASE!");
+}
+function updateAdventure(dt) {
+  const r = rewards;
+  r.clock += dt;
+  r.copLane += (lanePosition-r.copLane)*(1-Math.exp(-dt*4));
+  if (r.chase && r.chase <= dt) {
+    announce("ESCAPED  +50");
+    r.bonus += 50;
+  }
+  for (const key of ["chase","chaseCooldown","grace","eventTime"]) r[key]=Math.max(0,r[key]-dt);
+  if (r.clock >= r.nextEvent) {
+    // Cosmetic randomness must never change Daily obstacle generation.
+    const roll = daily ? (Number(daily.date.replaceAll("-","")) + 17*r.eventCount)%31/31 : Math.random();
+    const options = ["Monsoon","Gold rush","Kite parade"].filter(x=>x!==r.event);
+    r.event = options[Math.floor(roll*options.length)];
+    if (r.event==="Monsoon" && club.state.weather!=="Auto") r.event="Gold rush";
+    r.eventTime = 7;
+    r.nextEvent += 16+roll*5;
+    r.eventCount++;
+    announce(r.event==="Gold rush" ? "DOUBLE COINS!" : r.event.toUpperCase());
+  }
+  if (club.state.target && !r.beaten && runScore()>club.state.target) {
+    r.beaten=true;
+    announce("TARGET BEATEN!");
+  }
+}
+function reviveRun() {
+  if (!isGameOver || rewards.revived || !club.spend(50)) return;
+  rewards.revived=true;
+  rewards.grace=3;
+  rewards.chase=0;
+  rewards.chaseCooldown=20;
+  rewards.streak=0;
+  rewards.combo=1;
+  isGameOver=false;
+  if (activeRow.active) for (const item of activeRow.obstacles) item.hit=true;
+  player.jumpHeight=player.jumpVelocity=player.slideTimer=0;
+  player.isSliding=downKeyHeld=false;
+  activeTouchId=null;
+  currentLane=laneFrom=lanePosition=Math.round(lanePosition);
+  muteButton.inert=false;
+  gameOverOverlay.classList.add("hidden");
+  document.getElementById("confetti").replaceChildren();
+  lastTimestamp=null;
+  ensureAudioContext();
+  syncMusic();
+  announce("BACK IN  ·  3s SAFE");
+  render();
+}
+
 function multiplier() {
   return rewards.combo * (rewards.Double > 0 ? 2 : 1);
 }
@@ -182,10 +240,11 @@ function announce(label) {
   rewards.flash = 1.25;
 }
 function collectCoin() {
-  coinCount++;
-  club.earn("coins");
+  const count = rewards.eventTime && rewards.event==="Gold rush" ? 2 : 1;
+  coinCount+=count;
+  club.earn("coins",count);
   playCoinSound();
-  if (coinCount % 50 === 0) {
+  if (coinCount % 50 < count) {
     rewards.fever = 10;
     announce("FEVER  ·  10s");
   }
@@ -210,7 +269,7 @@ function updatePickup(distance) {
   } else if (p.y > ROAD_LENGTH) rewards.pickup = null;
 }
 function absorbHit() {
-  if (rewards.fever > 0) return true;
+  if (rewards.fever > 0 || rewards.grace > 0) return true;
   if (!rewards.Board && !rewards.Shield) return false;
   if (rewards.Board) rewards.Board = 0;
   else rewards.Shield = 0;
@@ -250,7 +309,7 @@ let touchStartX = 0;
 let touchStartY = 0;
 let swipeTriggered = false;
 let isMuted = false;
-let stationPA, music, playLoop;
+let music, playLoop;
 function syncMusic() {
   if (isMuted || document.hidden || isGameOver || ready) {
     music?.stop();
@@ -381,6 +440,7 @@ function spawnCoinTrail(openLanes, lead = 0) {
 const ROAD_SPAWN_DEPTH = 1 / .181;
 const DEPTH_PER_UNIT = (ROAD_SPAWN_DEPTH - 1 / .446) / (player.y + player.height / 2);
 const departingTrains = [];
+const ONCOMING_RATE = 1.26;
 
 // Reuse the same deck geometry every 300 metres. Retire each ramp
 // only after its downhill end has passed behind the camera.
@@ -400,7 +460,7 @@ const RAMP_ENTRANCE_BUFFER = Math.ceil(MAX_SPEED * 1.1);
 const RAMP_EXIT_BUFFER = Math.ceil(MAX_SPEED * 1.1);
 const APPROACH_SECONDS = 2.25;
 function approachTime(seconds) {
-  return APPROACH_SECONDS - .95 * Math.min(1, seconds / 60);
+  return APPROACH_SECONDS - 1.0 * Math.min(1, seconds / 55);
 }
 
 /**
@@ -459,6 +519,7 @@ function trySpawnMovingTrain(lane, spawnDistance = distancePixels, obstacleTop =
   const template = OBSTACLE_TYPES.tall;
   activeRow.obstacles = [{
     lane,
+    oncoming: true,
     type: template.type,
     width: template.width,
     height: template.height,
@@ -500,7 +561,10 @@ function updateRoof(next) {
 
 function getRowObstacleTopY(item) {
   // A fixed rail position advances only by the distance the runner covers.
-  return activeRow.y + activeRow.height - item.height;
+  const front = activeRow.y + activeRow.height;
+  // Start oncoming trains farther back, then close the gap continuously.
+  const offset = item.oncoming ? (ONCOMING_RATE - 1) * (front + activeRow.lead) - .1 * (player.y + activeRow.lead) : 0;
+  return front + offset - item.height;
 }
 
 /**
@@ -520,7 +584,7 @@ function spawnRow(spawnDistance = distancePixels) {
   // Build challenges from the row number, never the player's position.
   // Leave the ramp free and give both ground lanes a valid move on skill rows.
   const row = rewards.row + 1;
-  const skillRow = seconds >= 12 && row % (seconds >= 45 ? 3 : 4) === 0;
+  const skillRow = seconds >= 10 && row % (seconds >= 36 ? 3 : 4) === 0;
   let pattern = pickRowPattern(seconds);
   if (skillRow) {
     const jumpFirst = layoutRandom() < .5;
@@ -550,6 +614,7 @@ function spawnRow(spawnDistance = distancePixels) {
     maxHeight = Math.max(maxHeight, template.height);
     return {
       lane: blockedLanes[index],
+      oncoming: typeKey === "tall" && ++rewards.trainCount % 2 === 1,
       type: template.type,
       width: template.width,
       height: template.height,
@@ -621,7 +686,10 @@ function isColliding() {
 
     if (!overlapsRoad || item.hit) continue;
     if (hitbox.topZ > item.bottomZ && hitbox.bottomZ < item.topZ) {
-      if (!absorbHit()) return true;
+      if (!absorbHit()) {
+        if (item.type==="tall" || rewards.chaseCooldown>0) return true;
+        startPursuit();
+      }
       item.hit = true;
     } else if (obstacleTop <= player.y + player.height/2 && obstacleBottom >= player.y + player.height/2) {
       item.cleared = true;
@@ -649,6 +717,8 @@ function readBest(bestKey) {
 function triggerGameOver() {
   if (isGameOver || ready) return;
   isGameOver = true;
+  document.getElementById("revive").hidden=rewards.revived || club.state.wallet<50;
+  document.getElementById("resultTitle").textContent=rewards.chase?"Caught!":"Game Over";
   syncMusic();
   const score = runScore();
   const bestKey = daily ? "jaipurDash.daily." + daily.date : "jaipurDash.bestScore";
@@ -680,6 +750,10 @@ function triggerGameOver() {
     if (gap === 0) note = "Personal best matched";
     else if (gap * 10 <= previous) note = gap + (gap === 1 ? " point" : " points") + " short of your best";
   }
+  if (club.state.target) {
+    const result=score>club.state.target?"Challenge won!":"Beat "+club.state.target+" · "+(club.state.target-score+1)+" to go";
+    note=[note,result].filter(Boolean).join(" · ");
+  }
   message.textContent = note;
   message.hidden = !note;
   message.classList.toggle("record", record);
@@ -704,7 +778,6 @@ function ensureAudioContext() {
       }
       audioContext = new AudioCtx();
       effects = new DashEffects(audioContext);
-      stationPA = new StationPA(audioContext, effects.master);
     }
 
     if (audioContext.state === "suspended") {
@@ -760,7 +833,6 @@ function playCoinSound() {
  */
 function toggleMute() {
   isMuted = !isMuted;
-  if (isMuted) stationPA?.stop();
   effects?.silence(isMuted);
   muteButton.textContent = isMuted ? "Sound: Muted" : "Sound: On";
   muteButton.setAttribute("aria-pressed", String(isMuted));
@@ -801,7 +873,6 @@ function resetGame() {
   if (!isGameOver) return;
   isGameOver = false;
   document.getElementById("confetti").replaceChildren();
-  stationPA?.reset();
   syncMusic();
   muteButton.inert = false;
   ensureAudioContext();
@@ -922,6 +993,7 @@ function update(deltaSeconds) {
   rewards.bonus += frameDistance / PIXELS_PER_METER * (multiplier()-1);
   const priorLane = Math.round(lanePosition);
   updateLane(deltaSeconds);
+  updateAdventure(deltaSeconds);
   updateSlide(deltaSeconds);
   updateJump(deltaSeconds);
 
@@ -932,7 +1004,7 @@ function update(deltaSeconds) {
   // Once it crosses the camera plane every vertex is behind the viewer.
   for (let i = departingTrains.length - 1; i >= 0; i--) {
     const pass = departingTrains[i];
-    pass.tail += frameDistance;
+    pass.tail += frameDistance * (pass.item.oncoming ? ONCOMING_RATE : 1);
     if (pass.tail * DEPTH_PER_UNIT >= ROAD_SPAWN_DEPTH) departingTrains.splice(i, 1);
   }
 
@@ -940,9 +1012,12 @@ function update(deltaSeconds) {
     activeRow.y += frameDistance;
 
     if (priorLane !== Math.round(lanePosition)) {
-      const gap = player.y - activeRow.y - activeRow.height;
       const train = activeRow.obstacles.find(o => o.type === "tall" && o.lane === priorLane);
-      if (train && gap >= -frameDistance && gap <= currentSpeed*.25) rewards.dodge = train;
+      if (train) {
+        const gap = player.y - getRowObstacleTopY(train) - train.height;
+        const rate = train.oncoming ? ONCOMING_RATE : 1;
+        if (gap >= -frameDistance*rate && gap <= currentSpeed*rate*.25) rewards.dodge = train;
+      }
     }
     if (isColliding()) {
       triggerGameOver();
@@ -975,16 +1050,6 @@ function update(deltaSeconds) {
   distancePixels += frameDistance;
   const metres = Math.floor(distancePixels / PIXELS_PER_METER) - before;
   if (metres) club.earn("metres", metres);
-  if (stationPA) {
-    const progress = distancePixels * DEPTH_PER_UNIT - stationDistance * DEPTH_PER_UNIT;
-    const stop = window.stationNumber(progress);
-    if (stop > stationPA.last) stationPA.arrive(stop, isMuted);
-    // Predict only the preamble. The station name always follows actual travel.
-    const lead = 2.26 + .4 * Math.min(rewards.fever, 2.26);
-    const ahead = distanceAt(elapsedRunSeconds + lead) - distanceAt(elapsedRunSeconds);
-    const upcoming = window.stationNumber(progress + ahead * DEPTH_PER_UNIT);
-    if (!isMuted && upcoming > stop) stationPA.approach(upcoming);
-  }
   if (daily && !activeRow.active && distancePixels >= daily.rowStart) {
     const first = coins.length;
     spawnRow(daily.rowStart);
@@ -1015,6 +1080,8 @@ async function startRun(useDaily = false) {
     openingRow();
     currentSpeed = BASE_SPEED;
   }
+  document.getElementById("weather").hidden=true;
+  document.getElementById("festival").hidden=true;
   document.getElementById("homeClub").hidden = true;
   dailyButton.hidden = true;
   timeOfDay = selectTimeOfDay();
@@ -1103,7 +1170,7 @@ function triggerSlide() {
  * Handles keyboard lane switching, jumping, and sliding using shared movement rules.
  */
 function handleKeyDown(event) {
-  if (document.getElementById("club").open || event.target.closest?.("[data-club]")) return;
+  if (document.getElementById("club").open || event.target.closest?.("[data-club],#weather,#festival,#challenge,#shareText,#revive")) return;
   if (isGameOver && event.key === "Enter") {
     event.preventDefault();
     if (!event.repeat) resetGame();
@@ -1271,7 +1338,6 @@ function handleTouchCancel(event) {
  */
 function handleVisibilityChange() {
   syncMusic();
-  if (document.hidden) stationPA?.stop();
   effects?.silence(document.hidden || isMuted);
   lastTimestamp = null;
   if (document.hidden) {
@@ -1297,7 +1363,9 @@ function gameLoop(timestamp) {
 
   if (!ready && !isGameOver && !document.hidden) {
     const wasAirborne = player.jumpHeight > 0 || player.jumpVelocity !== 0;
-    update(deltaSeconds);
+    // Keep short frames responsive and sample collisions during longer frames.
+    const steps = Math.max(1, Math.ceil(deltaSeconds * 120 - 1e-6));
+    for (let i = 0; i < steps && !isGameOver; i++) update(deltaSeconds / steps);
     const foot = render();
     if (isGameOver) {
       effects?.reset();
@@ -1331,6 +1399,7 @@ canvas.addEventListener("click", () => {
 });
 window.addEventListener("resize", render);
 muteButton.addEventListener("click", toggleMute);
+document.getElementById("revive").addEventListener("click",reviveRun);
 restartButton.addEventListener("click", resetGame);
 canvas.addEventListener("touchstart", handleTouchStart, { passive: false });
 canvas.addEventListener("touchmove", handleTouchMove, { passive: false });

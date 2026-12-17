@@ -105,7 +105,7 @@ class DashEffects {
       const volume = .55 / (1 + (distance / 6)**2);
       gain.gain.setTargetAtTime(volume,now,along < 0 ? .14 : .038);
       pan.pan.setTargetAtTime(.91*across/Math.hypot(distance,1.6),now,.04);
-      source.playbackRate.setTargetAtTime(.91 + .13*speed/270 + .073*Math.tanh(along/3),now,.07);
+      source.playbackRate.setTargetAtTime(.91 + .13*speed*(item.oncoming ? ONCOMING_RATE : 1)/270 + .073*Math.tanh(along/3),now,.07);
     };
     if (row.active) for (const item of row.obstacles) {
       if (item.type === "tall") position(item,getTail(item));
@@ -131,117 +131,6 @@ class DashEffects {
   silence(muted) {
     this.master.gain.value = muted ? 0 : 1;
     if (muted) this.reset();
-  }
-}
-
-// Decode ahead of arrival so a slow fetch cannot play an old station late.
-class StationPA {
-  constructor(ctx, output) {
-    this.ctx = ctx;
-    this.effects = output;
-    this.output = ctx.destination;
-    this.sources = new Set();
-    this.decoded = [];
-    this.clips = Array.from({length:8}, (_, index) =>
-      this.load(index).then(clip => this.decoded[index] = clip));
-    this.reset();
-  }
-  async load(index) {
-    for (const format of ['wav','m4a']) {
-      try {
-        const response = await fetch('assets/stations/stop'+index+'.'+format+'?v=fun4');
-        if (response.ok) return await this.ctx.decodeAudioData(await response.arrayBuffer());
-      } catch (error) { console.warn('Station audio', index, format, error); }
-    }
-    return null;
-  }
-  restore() {
-    this.effects.gain.cancelScheduledValues(this.ctx.currentTime);
-    this.effects.gain.value = 1;
-  }
-  speak(index) {
-    if (!window.speechSynthesis) return;
-    const names = ['चाँदपोल','अजमेरी गेट','सिंधी कैंप','रेलवे स्टेशन','सिविल लाइन्स','राम नगर','श्याम नगर','सोडाला'];
-    const jokes = [
-      'कचौरी बाद में। पहले कूदो!', 'गेट खुला है, पर ब्रेक कहाँ हैं?',
-      'बस पकड़नी थी, तुम तो दौड़ पड़े!', 'ट्रेन पकड़नी है, टकराना नहीं!',
-      'ज़रा तमीज़ से भागिए, जनाब!', 'थक गए? हम तो बैठे हैं!',
-      'शाम हो गई, तुम अभी भी भाग रहे हो?', 'सो मत जाना, अभी तो सोडाला आया है!'
-    ];
-    const line = new SpeechSynthesisUtterance(names[index]+' आ गया! '+jokes[index]);
-    line.lang = 'hi-IN';
-    line.rate = 1.02;
-    line.pitch = 1.08;
-    this.speech = line;
-    line.onend = () => { if (this.speech === line) this.speech = null; };
-    window.speechSynthesis.speak(line);
-  }
-
-  reset() {
-    this.last = this.intro = -1;
-    this.stop();
-  }
-  stop() {
-    for (const source of this.sources) source.stop();
-    this.sources.clear();
-    if (this.speech) {
-      window.speechSynthesis.cancel();
-      this.speech = null;
-    }
-    this.restore();
-  }
-  play(source, at, ...range) {
-    this.sources.add(source);
-    source.onended = () => this.sources.delete(source);
-    source.start(at, ...range);
-  }
-  // The recordings have a silent gap from 1.58 to 1.80 seconds.
-  // End the preamble in that gap and start the name on the platform frame.
-  approach(number) {
-    if (number <= this.intro || number <= this.last) return;
-    this.intro = number;
-    this.stop();
-    const ctx = this.ctx, now = ctx.currentTime;
-    if (ctx.state !== 'running') return;
-    for (const [delay, hz] of [[0,523.25],[.22,659.25]]) {
-      const tone = ctx.createOscillator(), gain = ctx.createGain();
-      const at = now + delay;
-      tone.frequency.value = hz;
-      gain.gain.setValueAtTime(0,at);
-      gain.gain.linearRampToValueAtTime(.054,at+.035);
-      gain.gain.exponentialRampToValueAtTime(.0001,at+.55);
-      tone.connect(gain).connect(this.output);
-      this.play(tone, at);
-      tone.stop(at+.56);
-    }
-    const clip = this.decoded[number % this.clips.length];
-    if (clip) this.voice(clip, .58, 0, 1.68);
-  }
-  arrive(number, muted) {
-    if (number <= this.last) return;
-    this.last = number;
-    this.stop();
-    if (muted) return;
-    const index = number % this.clips.length;
-    const clip = this.decoded[index];
-    if (!clip || this.ctx.state !== 'running') {
-      this.speak(index);
-      return;
-    }
-    this.voice(clip, 0, 1.75, clip.duration - 1.75);
-  }
-  voice(clip, delay, offset, duration) {
-    const ctx = this.ctx, now = ctx.currentTime;
-    const voice = ctx.createBufferSource(), volume = ctx.createGain();
-    voice.buffer = clip;
-    this.effects.gain.setTargetAtTime(.25,now,.05);
-    this.effects.gain.setTargetAtTime(1,now+delay+duration,.25);
-    volume.gain.value = 1.04;
-    const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -14;
-    compressor.ratio.value = 2.5;
-    voice.connect(compressor).connect(volume).connect(this.output);
-    this.play(voice,now+delay,offset,duration);
   }
 }
 

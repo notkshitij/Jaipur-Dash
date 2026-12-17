@@ -2,7 +2,7 @@
 
 Game developed by Kshitij Jain
 
-Jaipur Dash is a three-lane arcade runner set on a fictional eight-stop route through Jaipur. Dodge trains, jump over maintenance crates, slide under raised barriers and collect coins. Yellow arrows mark an optional ramp to a train roof.
+Jaipur Dash is a three-lane arcade runner set on a fictional eight-stop route through Jaipur. Dodge trains, jump over maintenance crates, slide under raised barriers and collect coins. Bright headlights mark oncoming trains. The opening train and rooftop trains stay parked. Yellow arrows mark an optional ramp to a train roof.
 
 ## Run locally
 
@@ -27,13 +27,13 @@ Open [Jaipur Dash](http://127.0.0.1:8137/) in a modern browser. Use the local se
 | Slide | Down arrow | Swipe down |
 | Retry | Enter | Tap Run Again |
 
-A chime and Hindi announcement play once at each station. Use the Sound button to mute or unmute. Run Again keeps the selected mode. Reload the page to choose a different mode.
+Station names appear on screen. Music and effects play without spoken announcements or police dialogue. Use the Sound button to mute or unmute. Run Again keeps the selected mode. Reload the page to choose a different mode.
 
 **Endless** generates a fresh layout. **Daily Run** uses the device's local date to give players the same obstacle and coin sequence that day. Each date has its own best score. Scores stay in this browser's local storage for the current site. Clearing site data removes them.
 
 ## Scoring and pickups
 
-After 12 seconds, some rows require a jump or slide on the ground. These appear every fourth row, then every third row after 45 seconds. The approach time gradually drops from 2.25 to 1.3 seconds over the first minute.
+After 10 seconds, some rows require a jump or slide on the ground. These appear every fourth row, then every third row after 36 seconds. The approach time gradually drops from 2.25 to 1.25 seconds over 55 seconds.
 
 - Leave a train’s lane in the last quarter-second before contact to earn 50 points. You must pass the train safely.
 - Jump over a crate or slide under a beam for 25 points. Consecutive clears earn 2×, 3× and then 5× on the second, third and fourth clear. Taking an open lane past a barrier breaks the streak. Train-only rows preserve it.
@@ -45,7 +45,7 @@ After 12 seconds, some rows require a jump or slide on the ground. These appear 
 
 Open Run Club on the title screen or Ranks & rewards after a run. Three missions refresh at local midnight. Road and roof coins plus mission payouts buy cosmetics in the Locker. Progress stays in this browser and origin. A new personal record after the first run triggers confetti.
 
-The four scenic districts rotate every 340 metres. The sunset fades into night during the first minute. Traffic stays outside the playable lanes. Sound controls music, effects and announcements together.
+The Hawa Mahal sunset setting stays throughout the run. The fixed sunset panorama uses the top panel of assets/jaipur.png. Pedestrian walk cycles use the runner rig. The sunset fades into night during the first minute. Traffic stays outside the playable lanes. Sound controls music and effects together.
 
 ## Online scores
 
@@ -73,3 +73,11 @@ npx esbuild game-scene.js --bundle --minify --format=esm --outfile=assets/game.m
 ```
 
 Keep the [Three.js license](assets/vendor/three-LICENSE.txt) with the distributed game.
+
+## Chase and challenges
+
+Use Theme on the start screen to cycle through Jaipur, Diwali, Holi and Uttarayan. Monsoon, Gold Rush (double coins) and Kite Parade appear during runs.
+
+An unprotected barrier hit starts a seven-second pursuit when available. Escape for 50 points. Another unprotected hit during the 25-second cooldown ends the run. Trains remain lethal without protection. Revive once for 50 wallet coins with three seconds of protection.
+
+After a run select Challenge a friend. Hosted games copy a score link. Local games copy a JD code for Run Club → Friends. Challenges compare scores and do not require an account.

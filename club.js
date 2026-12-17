@@ -79,6 +79,19 @@ const club = (() => {
           if(type==='outfit')el.firstChild.style.borderLeft='6px solid '+detail
         }
       }
+    }else if(tab==='Friends'){
+      row('Beat a friend','Paste a Jaipur Dash link or a JD score code.')
+      const input=document.createElement('input')
+      input.placeholder='JD-1250'
+      input.setAttribute('aria-label','Friend challenge')
+      panel.append(input)
+      const status=row('Target',state.target?String(state.target):'No active challenge','Set target',()=>{
+        const target=parseTarget(input.value)
+        if(!target){status.querySelector('small').textContent='Enter a valid code or link.';return}
+        state.target=target;save();show(tab);render()
+      })
+      if(state.target)row('Challenge active','Beat '+state.target+' in a single run.','Clear',()=>{state.target=0;save();show(tab);render()})
+      row('Send a challenge','Finish a run and select Challenge a friend.')
     }else{
       row('Loading scores…','')
       let data
@@ -116,9 +129,58 @@ const club = (() => {
   for(const btn of document.querySelectorAll('[data-club]'))btn.onclick=()=>{dialog.showModal();show(btn.dataset.club)}
   dialog.addEventListener('cancel',()=>document.activeElement?.blur())
   $('closeClub').onclick=()=>{dialog.close();document.activeElement?.blur()}
+  function parseTarget(value){
+    const match=value.match(/(?:^|[?&\s])(?:beat=|JD-)([1-9]\d{0,7})(?!\d)/i)
+    return match && Number(match[1])<=10000000 ? Number(match[1]) : 0
+  }
+  const incoming=parseTarget(location.search)
+  if(incoming)state.target=incoming
+  const skies=['Auto','Clear','Rain','Haze']
+  if(!skies.includes(state.weather))state.weather='Auto'
+  const sky=$('weather')
+  sky.textContent='Weather · '+state.weather
+  sky.onclick=()=>{
+    state.weather=skies[(skies.indexOf(state.weather)+1)%skies.length]
+    sky.textContent='Weather · '+state.weather
+    save();sky.blur();render()
+  }
+  const themes=['Jaipur','Diwali','Holi','Uttarayan']
+  if(!themes.includes(state.theme))state.theme=themes[0]
+  const theme=$('festival')
+  theme.textContent='Theme · '+state.theme
+  theme.onclick=()=>{
+    state.theme=themes[(themes.indexOf(state.theme)+1)%themes.length]
+    theme.textContent='Theme · '+state.theme
+    save();theme.blur();render()
+  }
+  $('challenge').onclick=async()=>{
+    const score=Number($('finalScore').textContent)
+    const url=new URL(location.pathname,location.origin)
+    url.searchParams.set('beat',score)
+    const local=/^(localhost|127\.|\[::1\]|192\.168\.|10\.)/.test(location.hostname)
+    const code='JD-'+score
+    const message='I scored '+score+' in Jaipur Dash. Can you beat me? '+(local?code+' (Run Club → Friends)':url.href)
+    const input=$('shareText')
+    input.value=message;input.hidden=true
+    try{
+      await navigator.clipboard.writeText(message)
+      $('copyStatus').textContent=local?code+' copied · Run Club → Friends':'Challenge link copied!'
+    }catch{input.hidden=false;input.select();$('copyStatus').textContent='Copy the selected challenge to share it.'}
+  }
+  function spend(amount){
+    if(state.wallet<amount)return false
+    state.wallet-=amount;save();return true
+  }
   function finish(score,record){
+    $('runLength').textContent=Math.floor(distancePixels/PIXELS_PER_METER).toLocaleString('en-IN')+' m'
+    $('runLabel').textContent=(daily?'Daily':'Endless')+'  •  '+state.wallet+' coins in wallet'
+    $('shareText').hidden=true
+    $('copyStatus').textContent=''
+    $('challenge').disabled=!score
     if(!daily){
-      state.scores.push({name:'You',score})
+      if(rewards.previousResult)state.scores=state.scores.filter(item=>item!==rewards.previousResult)
+      rewards.previousResult={name:'You',score}
+      state.scores.push(rewards.previousResult)
       state.scores.sort((a,b)=>b.score-a.score);state.scores.length=Math.min(10,state.scores.length)
     }
     save()
@@ -131,5 +193,5 @@ const club = (() => {
       }
     }
   }
-  return {state,earn,finish}
+  return {state,earn,finish,spend}
 })()

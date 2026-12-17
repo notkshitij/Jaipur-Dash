@@ -218,3 +218,50 @@ body { background:#201842; color:white; overflow:hidden; font-family:Arial,sans-
 @media(prefers-reduced-motion:reduce){#confetti{display:none}}
 @media(max-width:480px){#homeClub{left:8px;top:78px;padding:9px;font-size:11px}#startLogo{top:125px}}
 .result-card {max-height:96dvh;overflow:auto}
+#festival {position:absolute;right:18px;top:75px}
+#revive:not([hidden]) {display:block;background:#154c4d;border-color:#84edca;color:#aaffdf;margin:10px auto;width:100%}
+.endActions {display:flex;gap:8px;justify-content:center}
+.endActions button {padding:9px 11px}
+#shareText {width:100%;padding:8px;margin-top:8px;border:0;border-radius:8px}
+#copyStatus {display:block;color:#ffdf93;margin-top:4px}
+#club nav button {font-size:12px}
+@media(max-width:520px){
+  #festival {right:8px;top:78px;padding:9px;font-size:11px}
+  #dailyButton {top:23px}
+  #club {padding:14px}
+  .endActions button {font-size:11px;padding:8px}
+}
+
+/* Results */
+#gameOverOverlay {position:fixed;inset:0;padding:12px;place-items:center;background:#100e215e;backdrop-filter:blur(6px)}
+#gameOverOverlay .result-card {
+  width:min(408px,100%);padding:24px;max-height:calc(100dvh - 24px);
+  font-family:system-ui,sans-serif;background:linear-gradient(155deg,#332244fa,#161526 68%);
+  box-shadow:0 24px 75px #09051680;border:1px solid #ffffff32;border-radius:24px
+}
+.runLabel {font-size:12px;color:#ffd384;font-weight:600;letter-spacing:.03em}
+.result-card #resultTitle {font-size:25px;margin:6px 0;letter-spacing:-.04em}
+#results {grid-template-columns:repeat(3,1fr);margin:10px 0 16px}
+#results .final-score {grid-column:1/-1;margin-bottom:14px;padding-bottom:15px}
+#results dt,#results .final-score dt {font-size:12px;color:#d1c6dd;font-weight:500;letter-spacing:0;text-transform:none}
+#results dd {font-size:18px;margin-top:3px}
+#results .final-score dd {font-size:54px;letter-spacing:-.045em}
+#results div:not(:first-child){border:none}
+#results div:nth-child(n+3){border-left:1px solid #ffffff24}
+#gameOverOverlay button {border-radius:13px;min-height:42px;font-size:14px;transition:filter .15s}
+#gameOverOverlay #restartButton {min-height:48px;box-shadow:none;font-size:17px;background:linear-gradient(115deg,#ffdf78,#ffb949)}
+#gameOverOverlay button:hover {filter:brightness(1.13)}
+#gameOverOverlay button:focus-visible {outline:2px solid white;outline-offset:2px}
+#gameOverOverlay .endActions button {border:1px solid #ffffff25;background:#ffffff0c;color:#fff3dc;flex:1;font-size:12px;padding:6px}
+#copyStatus:not(:empty){padding:8px;color:#8bf3cd}
+#shareText {resize:none;font:14px/1.35 system-ui}
+.mute-button {border-radius:22px;background:#201838ec;border-color:#ffffff36;padding:8px 15px}
+@media(max-height:540px){
+ #gameOverOverlay .result-card {padding:14px 18px}
+ #results .final-score dd {font-size:36px}
+ #results .final-score {padding-bottom:7px;margin-bottom:7px}
+ #results {margin:4px 0}
+ #resultMessage {margin-bottom:6px;font-size:13px}
+}
+#weather {position:absolute;right:18px;top:124px}
+@media(max-width:520px){#weather{top:119px;right:8px;font-size:11px;padding:9px}#startLogo{top:165px}}
