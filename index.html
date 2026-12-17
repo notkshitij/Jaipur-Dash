@@ -22,10 +22,10 @@
   <link rel="icon" type="image/svg+xml" href="assets/logo/jaipur-dash-icon.svg" />
   <link rel="icon" type="image/png" sizes="1024x1024" href="assets/logo/jaipur-dash-icon.png" />
   <link rel="apple-touch-icon" href="assets/logo/jaipur-dash-icon.png" />
-  <link rel="stylesheet" href="style.css?v=logo-1" />
+  <link rel="stylesheet" href="style.css?v=city7" />
   <link rel="preload" as="image" href="assets/logo/jaipur-dash-logo.svg" fetchpriority="high" />
   <link rel="preload" as="image" href="preview/runner.png" fetchpriority="high" />
-  <link rel="preload" as="script" href="game.js" fetchpriority="low" />
+  <link rel="preload" as="script" href="game.js?v=city7" fetchpriority="low" />
   <link rel="preload" as="fetch" href="assets/models/jaipur-train.glb" crossorigin="anonymous" fetchpriority="low" />
   <link rel="preload" as="fetch" href="assets/models/runner-rig.glb" crossorigin="anonymous" fetchpriority="low" />
 </head>
@@ -42,6 +42,7 @@
       <img id="startLogo" src="assets/logo/jaipur-dash-logo.svg" alt="Jaipur Dash" width="1200" height="900" fetchpriority="high" decoding="sync" />
       <button id="startButton" aria-label="Tap to Run"></button>
       <p id="startCredit">Game developed by Kshitij Jain</p>
+      <button id="homeClub" class="club-button" data-club="Missions">Run Club</button>
       <button id="dailyButton" type="button" hidden>Daily Run</button>
       <button id="muteButton" class="mute-button" type="button" aria-pressed="false" hidden>Sound: On</button>
       <div id="gameOverOverlay" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="resultTitle" aria-describedby="results resultMessage">
@@ -55,12 +56,21 @@
           </dl>
           <p id="resultMessage" hidden></p>
           <button id="restartButton" type="button">Run Again <kbd aria-hidden="true">Enter ↵</kbd></button>
+          <button class="club-button" data-club="Ranks">Ranks &amp; rewards</button>
         </section>
       </div>
     </div>
   </main>
+  <div id="confetti" aria-hidden="true"></div>
+  <dialog id="club" aria-label="Run Club">
+    <header><h2>Run Club</h2><strong id="balance"></strong><button id="closeClub">Close</button></header>
+    <nav><button>Missions</button><button>Locker</button><button>Ranks</button></nav>
+    <div id="clubPanel"></div>
+    <small id="storageNote" hidden>Storage unavailable. Progress lasts this session.</small>
+  </dialog>
+  <script src="club.js"></script>
 
-  <script src="game-audio.js?v=sync5"></script>
-  <script type="module" src="assets/game.min.js?v=pool6"></script>
+  <script src="game-audio.js?v=city7"></script>
+  <script type="module" src="assets/game.min.js?v=city7"></script>
 </body>
 </html>

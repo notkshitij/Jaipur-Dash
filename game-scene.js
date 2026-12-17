@@ -1,3 +1,4 @@
+import {districts,landmark,streetLife} from './pink-city.js'
 import {buildDeck} from './rooftop.js'
 let deck
 import {drawStation,arrival,onPlatform,stationNumber} from './station.js'
@@ -153,10 +154,26 @@ const lighting={
   night:{
     sky:['#120f38','#33205e','#85407b','#ff946a'],
     skyline:['#984575','#673065'],road:['#a45c73','#544266','#302d54','#211e40'],
-    concrete:['#9e7880','#534760','#332d48'],wall:'#77364b',walk:'#815264',
+    facade:['#ae5367','#8d4057','#632f49'],concrete:['#9e7880','#534760','#332d48'],wall:'#77364b',walk:'#815264',
     stone:'#a94460',gate:'#d56259',trim:'#ffbd73',
     sun:0xffdbac,direction:[-4,6,6],intensity:2.5,skyLight:0xffe8f0,bounce:0xff9588
   }
+}
+let lastPalette, lastKey, skyZone
+function palette(start,t){
+  if(t===0||t===1)return lighting[t? 'night':start]
+  const key=start+t
+  if(key===lastKey)return lastPalette
+  lastKey=key
+  const a=lighting[start],b=lighting.night
+  const mix=(x,y)=>'#'+new T.Color(x).lerp(new T.Color(y),t).getHexString()
+  lastPalette={...a}
+  for(const k of Object.keys(a)){
+    if(Array.isArray(a[k])&&k!=='direction')lastPalette[k]=a[k].map((x,i)=>mix(x,b[k][i]))
+    else if(typeof a[k]==='string'||['sun','skyLight','bounce'].includes(k))lastPalette[k]=mix(a[k],b[k])
+  }
+  lastPalette.intensity=T.MathUtils.lerp(a.intensity,b.intensity,t)
+  return lastPalette
 }
 const scene=new T.Scene()
 const sun=new T.DirectionalLight()
@@ -201,13 +218,15 @@ if(c.width!==W||c.height!==H||renderer && renderer.domElement.width!==W){
   c.width=W;c.height=H
   renderer?.setSize(W,H)
 }
-const light=lighting[timeOfDay],night=timeOfDay==='night',morning=timeOfDay==='morning'
+const zone=Math.floor(distancePixels/6800)%districts.length
+const dusk=timeOfDay==='night'?1:Math.round(T.MathUtils.smoothstep(elapsedRunSeconds,8,60)*120)/120
+const light=palette(timeOfDay,dusk),night=dusk>.57,morning=!night
 if(light!==currentLight){
-  sun.color.setHex(light.sun)
+  sun.color.set(light.sun)
   sun.position.set(...light.direction)
   sun.intensity=light.intensity
-  fill.color.setHex(light.skyLight)
-  fill.groundColor.setHex(light.bounce)
+  fill.color.set(light.skyLight)
+  fill.groundColor.set(light.bounce)
   fill.intensity=night?1.65:1.9
   currentLight=light
 }
@@ -225,10 +244,10 @@ function repeat(period,fn){
 }
 // One cache slot, replaced on resize or preset change. Moving scenery
 // is still projected every frame within the fixed repeat window.
-if(skyPreset!==light || skyline.width!==W || skyline.height!==Math.ceil(Y)){
+if(skyZone!==zone || skyPreset!==light || skyline.width!==W || skyline.height!==Math.ceil(Y)){
 skyline.width=W
 skyline.height=Math.ceil(Y)
-skyPreset=light
+skyPreset=light;skyZone=zone
 let seed=101
 const rand=()=> (seed=seed*16807%2147483647)/2147483647
 rect(0,0,W,H,grad(0,Y,...light.sky))
@@ -251,13 +270,7 @@ let h=(40+22*Math.sin(x/80+i)+rand()*22-i*20)*S
 rect(x,Y-h,17,h+1,light.skyline[i])
 if(i)for(let k=0;k<3;k++)if(rand()<.5)rect(x+k*5,Y-h+6,2,3,night?'#ffc37c':'#6d485960')
 }}
-local(X,Y,S,()=>{
-rect(-92,-68,184,70,light.stone)
-for(let j=-1;j<=1;j++)dome(j*67,j?-62:-86,j?.85:1.25,night?'#b94c59':light.stone)
-rect(-42,-87,84,90,light.gate);rect(-46,-89,92,4,light.trim)
-path('M-31 0 V-28 Q-31 -48 0 -61 Q31 -48 31 -28 V0',night?'#522552':'#664357',night?'#ffad68':light.trim,4)
-for(let j=-4;j<=4;j++)rect(j*9-2,-80,4,10,night?'#ffd581':'#9b5350',2)
-})
+local(X,Y,Math.min(S,W/410),()=>landmark(zone,{rect,dot,path,local},night))
 skyline.getContext('2d').drawImage(c,0,0)
 }else{
   g.drawImage(skyline,0,0)
@@ -387,6 +400,14 @@ if(j<0){
     face(0,end,h,h+.006,'#f5ba89')
   }
   face(0,end,.4,.43,'#c99888')
+  // A separated service road outside the left rail.
+  band(1.02,2.65,0,H,night?'#403549':'#886b66')
+  band(1.03,1.11,0,H,light.trim)
+  band(2.48,2.65,0,H,zone===1?'#4e989f':light.walk)
+  for(let n=1;n<32;n++){
+    const z=1+n*1.25-scroll%1.25
+    band(2.12,2.15,H/z,H/(z+.59),'#ffd994')
+  }
   face(0,end,.43,.47,'#47384e')
 }else{
   band(1.02,3,0,H,light.walk)
@@ -609,6 +630,7 @@ if(j<0){
 }
 g.restore()
 }
+streetLife({scroll,H,X,Y,K,local,rect,dot,path,g,night})
 drawStation({g,W,H,X,Y,K,scroll,travel,stationDistance,night,morning,poly,rect,glow})
 const focal=H*.88, lane=3.95, camH=lane*1.5/K
 const laneX=(i,t)=>X+(i-1)*K*t*2/3
@@ -939,6 +961,11 @@ if(!ready){
     })
   }
 }
+if(!ready){
+  const w=Math.min(152,W*.4)
+  rect(X-w/2,H-36,w,25,'#201838dc',13)
+  text(districts[zone].toUpperCase(),X,H-23,11,'#ffdb92')
+}
 if(!ready)arrival(g,W,H,scroll-stationDistance*travel,rect)
 // Align the painted button with its safe-area-aware HTML touch target.
 if(ready)local(X,document.getElementById('startButton').offsetTop,S,()=>{
@@ -956,5 +983,5 @@ window.stationNumber=stationNumber
 window.drawJaipur=draw
 await previewDecoded
 const script=document.createElement('script')
-script.src='game.js?v=pool6'
+script.src='game.js?v=city7'
 document.body.append(script)

@@ -192,3 +192,29 @@ body { background:#201842; color:white; overflow:hidden; font-family:Arial,sans-
     max-height: clamp(72px, 16dvh, 145px);
   }
 }
+
+.club-button,#club button {
+  background:#241a3b;color:#ffdc83;border:1px solid #bb875f;border-radius:20px;
+  padding:10px 14px;font:700 13px Arial;cursor:pointer
+}
+#homeClub {position:absolute;top:75px;left:18px}
+#gameOverOverlay .club-button {margin:8px auto 0}
+#club {margin:auto;width:min(440px,94vw);max-height:90dvh;padding:20px;border:1px solid #edaa76;border-radius:23px;background:#201832;color:#fff7e9;font:16px Arial}
+#club::backdrop {background:#110c24ba;backdrop-filter:blur(5px)}
+#club header,#club nav,#clubPanel>div {display:flex;align-items:center;justify-content:space-between;gap:6px}
+#club nav {margin:16px 0 6px}
+#club nav button {flex:1;padding:10px 4px}
+#club button[aria-pressed=true],#club button:hover:enabled {background:#ffce6a;color:#251a36}
+#club button:disabled {opacity:.55;cursor:default}
+#balance,#clubPanel b {color:#ffcf69;font:bold 13px Arial}
+#clubPanel>div {padding:11px 0;border-bottom:1px solid #ffffff18}
+#clubPanel span {padding-left:7px;font-weight:700}
+#clubPanel small {display:block;color:#d7cce2;font:13px/1.5 Arial}
+#clubPanel progress {display:block;width:min(166px,40vw);height:8px;accent-color:#4ae0bf}
+#clubPanel input {width:100%;padding:10px;margin-top:12px;border-radius:10px;font:16px Arial}
+#confetti {position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:6}
+#confetti i {position:absolute;top:-18px;width:8px;height:14px;animation:shower 2.4s ease-in forwards}
+@keyframes shower {to{transform:translate(36px,110vh) rotate(760deg)}}
+@media(prefers-reduced-motion:reduce){#confetti{display:none}}
+@media(max-width:480px){#homeClub{left:8px;top:78px;padding:9px;font-size:11px}#startLogo{top:125px}}
+.result-card {max-height:96dvh;overflow:auto}

@@ -6,7 +6,9 @@ Jaipur Dash is a three-lane arcade runner set on a fictional eight-stop route th
 
 ## Run locally
 
-The browser build is included. With Python 3 installed, open a terminal in this folder and run
+The browser build is included. For a shared local scoreboard run `node server.cjs` with Node 22.13+ and visit http://127.0.0.1:8137. Scores persist in `~/.jaipur-dash.sqlite`. The server listens on loopback only. You can also run a static version with browser-only rankings.
+
+ With Python 3 installed, open a terminal in this folder and run
 
 ```sh
 python3 -m http.server 8137 --bind 127.0.0.1
@@ -39,11 +41,21 @@ After 12 seconds, some rows require a jump or slide on the ground. These appear 
 - Every 50 coins triggers 10 seconds of Fever. You run 40% faster and survive collisions without spending the shield or board. The meter below the score tracks progress.
 - Multipliers apply to new distance points and bonuses. They do not multiply coins.
 
+## Run Club
+
+Open Run Club on the title screen or Ranks & rewards after a run. Three missions refresh at local midnight. Road and roof coins plus mission payouts buy cosmetics in the Locker. Progress stays in this browser and origin. A new personal record after the first run triggers confetti.
+
+The four scenic districts rotate every 340 metres. The sunset fades into night during the first minute. Traffic stays outside the playable lanes. Sound controls music, effects and announcements together.
+
+## Online scores
+
+The Vercel function in `api/scores.js` uses server-side `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. Set both in the hosting project and deploy the site with the function. Never put credentials in browser files. Without a configured endpoint, Ranks shows local runs. Submitting a score explicitly publishes the nickname and best Endless score. The casual board accepts client-reported scores, keeps the best per nickname and has no identity verification or anti-cheat.
+
 ## Share the game
 
 For static hosting, copy the following files and folders together, keeping their relative paths.
 
-- `index.html`, `style.css`, `game.js` and `game-audio.js`
+- `index.html`, `style.css`, `game.js`, `club.js` and `game-audio.js`
 - `assets/`, including the compiled renderer, models, logos, fallback sprites and Three.js license
 - `preview/runner.png`, the start-screen runner image
 
@@ -53,7 +65,7 @@ No account, database or application server is required.
 
 `game.js` handles controls, scoring, spawns and collisions. `game-audio.js` handles sound. Both load directly in the browser.
 
-`game-scene.js` imports `runner-motion.js`, `rooftop.js` and `station.js`. After editing these modules, rebuild `assets/game.min.js` from the project root using Node.js and npm.
+`game-scene.js` imports `runner-motion.js`, `rooftop.js`, `pink-city.js` and `station.js`. After editing these modules, rebuild `assets/game.min.js` from the project root using Node.js and npm.
 
 ```sh
 npm install --no-save --package-lock=false three@0.187.0 esbuild

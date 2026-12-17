@@ -98,10 +98,7 @@ function localPreview(key) {
 function selectTimeOfDay() {
   const preview = localPreview("time");
   if (["morning", "day", "night"].includes(preview)) return preview;
-  const hour = new Date().getHours();
-  if (hour >= 5 && hour < 11) return "morning";
-  if (hour >= 11 && hour < 18) return "day";
-  return "night";
+  return "morning";
 }
 
 // Cubic Hermite segments share endpoint slopes (multiplier per second).
@@ -186,6 +183,7 @@ function announce(label) {
 }
 function collectCoin() {
   coinCount++;
+  club.earn("coins");
   playCoinSound();
   if (coinCount % 50 === 0) {
     rewards.fever = 10;
@@ -225,6 +223,7 @@ function finishRow() {
   if (activeRow.obstacles.some(item => item.hit)) return;
   const clear = activeRow.obstacles.find(item => item.cleared);
   if (clear) {
+    club.earn("clears");
     rewards.streak++;
     rewards.combo = [1,1,2,3,5][Math.min(4,rewards.streak)];
     const points = 25 * multiplier();
@@ -235,6 +234,7 @@ function finishRow() {
     rewards.combo = 1;
   }
   if (activeRow.obstacles.includes(rewards.dodge)) {
+    club.earn("dodge");
     const points = 50 * multiplier();
     rewards.bonus += points;
     announce("NEAR MISS  +" + points);
@@ -250,7 +250,16 @@ let touchStartX = 0;
 let touchStartY = 0;
 let swipeTriggered = false;
 let isMuted = false;
-let stationPA;
+let stationPA, music, playLoop;
+function syncMusic() {
+  if (isMuted || document.hidden || isGameOver || ready) {
+    music?.stop();
+    music = null;
+  } else if (audioContext && effects && !music) {
+    playLoop ??= folkLoop(audioContext, effects.master);
+    music = playLoop();
+  }
+}
 let audioContext = null;
 let effects = null;
 let plantedFoot = 0;
@@ -640,6 +649,7 @@ function readBest(bestKey) {
 function triggerGameOver() {
   if (isGameOver || ready) return;
   isGameOver = true;
+  syncMusic();
   const score = runScore();
   const bestKey = daily ? "jaipurDash.daily." + daily.date : "jaipurDash.bestScore";
   const previous = readBest(bestKey);
@@ -662,6 +672,7 @@ function triggerGameOver() {
   const message = document.getElementById("resultMessage");
   const record = previous !== null && score > previous;
   let note = "";
+  club.finish(score,record);
   if (record) {
     note = "New Personal Best";
   } else if (previous !== null) {
@@ -754,6 +765,7 @@ function toggleMute() {
   muteButton.textContent = isMuted ? "Sound: Muted" : "Sound: On";
   muteButton.setAttribute("aria-pressed", String(isMuted));
   muteButton.blur();
+  syncMusic();
 
   if (!isMuted) {
     ensureAudioContext();
@@ -788,7 +800,9 @@ function updateHud() {
 function resetGame() {
   if (!isGameOver) return;
   isGameOver = false;
+  document.getElementById("confetti").replaceChildren();
   stationPA?.reset();
+  syncMusic();
   muteButton.inert = false;
   ensureAudioContext();
   effects?.reset();
@@ -957,7 +971,10 @@ function update(deltaSeconds) {
 
   updateCoins(frameDistance);
   if (rewards.fever === priorFever) rewards.fever -= boosted;
+  const before = Math.floor(distancePixels / PIXELS_PER_METER);
   distancePixels += frameDistance;
+  const metres = Math.floor(distancePixels / PIXELS_PER_METER) - before;
+  if (metres) club.earn("metres", metres);
   if (stationPA) {
     const progress = distancePixels * DEPTH_PER_UNIT - stationDistance * DEPTH_PER_UNIT;
     const stop = window.stationNumber(progress);
@@ -998,9 +1015,11 @@ async function startRun(useDaily = false) {
     openingRow();
     currentSpeed = BASE_SPEED;
   }
+  document.getElementById("homeClub").hidden = true;
   dailyButton.hidden = true;
   timeOfDay = selectTimeOfDay();
   ready = false;
+  syncMusic();
   startButton.hidden = true;
   startLogo.hidden = true;
   muteButton.hidden = false;
@@ -1084,6 +1103,7 @@ function triggerSlide() {
  * Handles keyboard lane switching, jumping, and sliding using shared movement rules.
  */
 function handleKeyDown(event) {
+  if (document.getElementById("club").open || event.target.closest?.("[data-club]")) return;
   if (isGameOver && event.key === "Enter") {
     event.preventDefault();
     if (!event.repeat) resetGame();
@@ -1250,6 +1270,7 @@ function handleTouchCancel(event) {
  * Resets the frame timer when leaving the tab so returning never causes a time jump.
  */
 function handleVisibilityChange() {
+  syncMusic();
   if (document.hidden) stationPA?.stop();
   effects?.silence(document.hidden || isMuted);
   lastTimestamp = null;

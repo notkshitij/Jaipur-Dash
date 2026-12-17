@@ -33,6 +33,39 @@ function kneeFor(hip,ankle,side){
 export async function createRunner(){
   const {scene}=await new GLTFLoader().loadAsync('assets/models/runner-rig.glb')
   const parts=Object.fromEntries(scene.children.map(o=>[o.name,o]))
+  const fabric=[]
+  scene.traverse(mesh=>{
+    if(mesh.isMesh && ['Lagoon','Hood','Rib knit'].includes(mesh.material.name))
+      fabric.push([mesh.material,mesh.material.color.clone()])
+  })
+  const bun=new T.Group(),turban=new T.Group()
+  function ball(group,x,y,z,w,h,d,color){
+    const mesh=new T.Mesh(new T.SphereGeometry(1,18,12),new T.MeshStandardMaterial({color}))
+    mesh.scale.set(w,h,d);mesh.position.set(x,y,z);group.add(mesh)
+    return mesh
+  }
+  ball(bun,0,.89,-.041,.106,.11,.098,0x301927)
+  ball(bun,0,.84,-.047,.1,.025,.095,0xffc244)
+  for(let i=0;i<4;i++)ball(bun,.015*(i%2),.746-i*.062,-.012,.061-i*.006,.055,.05,0x31191c)
+  for(let i=0;i<4;i++){
+    const roll=ball(turban,0,.785+i*.042,-.17,.185-i*.006,.088,.185,i%2?0xfc8730:0xe62f46)
+    roll.rotation.z=i%2?.26:-.23
+  }
+  ball(turban,.11,.84,-.015,.052,.068,.045,0xffd453)
+  parts.torso.add(bun,turban)
+  let equipped
+  function dress(){
+    const {runner,outfit}=window.runnerStyle
+    if(equipped===runner+outfit)return
+    equipped=runner+outfit
+    bun.visible=runner==='Meera';turban.visible=runner==='Veer'
+    const shade={Gulabi:0xe82868,Marigold:0xff931a,Indigo:0x5847ea}[outfit]
+    for(const [material,base] of fabric){
+      material.color.copy(base)
+      if(shade)material.color.setHex(shade).multiplyScalar(material.name==='Rib knit'?.42:1)
+    }
+  }
+  dress()
   const camera=new T.OrthographicCamera(-.78,.78,1.04,-1.04,.1,20)
   camera.position.set(0,2.45,7)
   camera.lookAt(0,.84,0)
@@ -58,6 +91,7 @@ export async function createRunner(){
   let lastPhase=0,last=0,lane=1,bank=0,turn=0,turnStart=-Infinity,turnFrom=0
   let airborne=false,landing=-Infinity,origin=0
   return function animate(ctx,shadow,distance,seconds,currentLane,player,travel,trackSlope,lift,stallLight){
+    dress()
     cursor=0
     if(distance<=0||distance<last){
       lane=1;bank=turn=turnFrom=origin=lastPhase=0

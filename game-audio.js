@@ -244,3 +244,34 @@ class StationPA {
     this.play(voice,now+delay,offset,duration);
   }
 }
+
+// Original 8-beat groove. Bake a seamless loop once, with low and high drum
+// strokes, metallic offbeats and a plucked string answering every two bars.
+function folkLoop(ctx,output) {
+  const rate=22050, step=.15, length=64*step
+  const buffer=ctx.createBuffer(1,Math.round(rate*length),rate)
+  const data=buffer.getChannelData(0)
+  function note(beat,hz,volume,decay,type){
+    const start=Math.round(beat*step*rate)
+    for(let i=0;i<rate*decay*6;i++){
+      const t=i/rate, phase=2*Math.PI*hz*t
+      const wave=type==='drum'?Math.sin(phase+6*(1-Math.exp(-t*65)))+.2*Math.sin(phase*2):
+        type==='metal'?Math.sin(phase)+.5*Math.sin(phase*1.47)+.35*Math.sin(phase*2.34):
+        Math.sin(phase)+.42*Math.sin(phase*2.003)+.22*Math.sin(phase*3)
+      data[(start+i)%data.length]+=volume*Math.min(1,t*400)*Math.exp(-t/decay)*wave
+    }
+  }
+  for(let bar=0;bar<4;bar++){
+    const n=bar*16
+    for(const i of [0,3,6,10,12])note(n+i,bar%2?95:105,i===0?.12:.082,.08,'drum')
+    for(const i of [2,5,8,11,14,15])note(n+i,214,.055,.041,'drum')
+    for(const i of [2,6,10,14])note(n+i,1720,.018,.044,'metal')
+    const tune=[[0,4,7,9,7],[7,5,4,1,0],[0,4,7,12,11],[9,7,5,4,0]][bar]
+    tune.forEach((pitch,i)=>note(n+[0,3,6,10,12][i],293.66*2**(pitch/12),.039,.17,'string'))
+  }
+  return ()=>{
+    const source=ctx.createBufferSource()
+    source.buffer=buffer;source.loop=true;source.connect(output);source.start()
+    return source
+  }
+}
