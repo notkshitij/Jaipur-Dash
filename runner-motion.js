@@ -8,8 +8,8 @@ let cursor=0
 function V(x=0,y=0,z=0){return vectors[cursor++].set(x,y,z)}
 const smooth=x=>T.MathUtils.smoothstep(x,0,1)
 const wrap=(x,n)=>((x%n)+n)%n
-const stride=168 // Same distance as the original twelve poses at 14 units each.
-const stance=12
+const stride=208
+const stance=14
 const pixels=220*1.1/2.08
 const pitch=Math.atan2(1.61,7),cos=Math.cos(pitch),sin=Math.sin(pitch)
 
@@ -89,24 +89,24 @@ export async function createRunner(){
       :wrap(distance-origin,stride)
     const angle=phase*2*Math.PI/stride
     const tuck=smooth(player.jumpHeight/91)
-    const hipY=.85-.032*Math.cos(2*angle)*(1-tuck)-.109*absorb
-    const pivot=V(.018*Math.cos(angle)*(1-tuck),hipY,0)
+    const hipY=.839-.044*Math.cos(2*angle-.36)*(1-tuck)-.109*absorb
+    const pivot=V(.032*Math.cos(angle-.24)*(1-tuck),hipY,0)
     const torso=parts.torso
     torso.position.copy(pivot)
-    torso.rotation.set(-.12*absorb,.14*Math.sin(angle)*(1-tuck),-.205*bank,'ZXY')
+    torso.rotation.set(-.085-.12*absorb+.022*Math.cos(2*angle),.19*Math.sin(angle-.25)*(1-tuck),-.205*bank+.045*Math.cos(angle)*(1-tuck),'ZXY')
     parts.pelvis.position.copy(pivot)
     let planted=0
     const slide=player.isSliding
     for(const side of [-1,1]){
       const key=side<0?'L':'R'
       const d=wrap(phase+(side>0?stride/2:0)+stance,stride)-stance
-      const swing=side*Math.sin(angle)
+      const swing=side*Math.sin(angle-.18)
       const hip=V().copy(pivot).add(V(side*.092,0,.024))
       // Follow one point of the scrolling road under the shoe. During flight
       // return it forward in an arc, easing out of and into the stance.
       const f=Math.max(0,(d-stance)/(stride-2*stance))
-      // A capped 50 ms frame can advance 24.3 units, just beyond the
-      // 24-unit stance. Count a contact crossed between sampled poses.
+      // A capped 50 ms frame can advance 30.2 units, just beyond the
+      // 28-unit stance. Count a contact crossed between sampled poses.
       const crossed=d+stance<travelled && travelled<stride/2
       if(!jumping&&!slide&&(f===0||crossed))planted=side
       const ground=f===0?d:stance+3*Math.sin(Math.PI*2*f)-2*stance*smooth(f)
@@ -115,7 +115,7 @@ export async function createRunner(){
       const z=.026*ground
       const dx=(trackSlope*dy/pixels+side*.137*ratio)
       const swingLift=Math.sin(Math.PI*f)
-      const heel=swingLift*(.25+.12*Math.sin(2*Math.PI*f))
+      const heel=swingLift*(.31+.16*Math.sin(2*Math.PI*f))
       const ankle=V(dx,.107+(sin*z-dy/pixels)/cos+heel,z)
       const foot=parts['shoe'+key]
       ankle.lerp(side<0?V(-.167,.52,.011):V(.153,.389,.294),tuck)
@@ -134,8 +134,8 @@ export async function createRunner(){
         ctx.restore()
       }
       const shoulder=V(side*.185,.456,-.097).applyQuaternion(torso.quaternion).add(pivot)
-      const elbow=V(side*.279,1.068+.067*swing*swing,-.02+.217*swing)
-      const wrist=V(side*.303,1.102+.176*swing,elbow.z-.214)
+      const elbow=V(side*(.244+.021*swing),1.072+.092*swing*swing,-.045+.248*swing)
+      const wrist=V(side*(.225+.052*swing),1.145-.177*swing,elbow.z-.221+.052*swing*swing)
       elbow.lerp(side<0?V(-.398,1.279,.13):V(.397,1.44,-.267),tuck)
       wrist.lerp(side<0?V(-.512,1.171,-.064):V(.39,1.667,-.34),tuck)
       for(const joint of [elbow,wrist]){

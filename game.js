@@ -9,8 +9,8 @@ const restartButton = document.getElementById("restartButton");
 
 const LANE_COUNT = 3;
 const ROAD_LENGTH = 600; // Simulation coordinates never depend on screen size.
-const BASE_SPEED = 270; // simulation pixels per second
-const MAX_SPEED_MULTIPLIER = 1.8;
+const BASE_SPEED = 365; // simulation pixels per second
+const MAX_SPEED_MULTIPLIER = 1.65;
 const MAX_SPEED = BASE_SPEED * MAX_SPEED_MULTIPLIER;
 const DOUBLE_BLOCK_RAMP_END = 45;
 const PIXELS_PER_METER = 20;
@@ -74,6 +74,20 @@ const DOUBLE_BLOCK_PATTERNS = [
 
 // Lane indices: 0 = left, 1 = middle, 2 = right
 let currentLane = 1;
+let lanePosition = 1, laneFrom = 1, laneTime = 0;
+
+function changeLane(direction) {
+  laneFrom = lanePosition;
+  laneTime = 0;
+  currentLane += direction;
+}
+
+function updateLane(dt) {
+  laneTime += dt;
+  const duration = .165 * Math.max(.45, Math.abs(currentLane - laneFrom));
+  const t = Math.min(1, laneTime / duration);
+  lanePosition = laneFrom + (currentLane - laneFrom) * t * t * (3 - 2 * t);
+}
 // Use the device clock. Local preview links work on loopback and LAN dev servers.
 function localPreview(key) {
   const host = location.hostname;
@@ -95,7 +109,7 @@ function selectTimeOfDay() {
 const speedKeys = [
   [0, 1, .018],
   [15, 1.25, .014],
-  [45, 1.6, .007],
+  [45, 1.52, .006],
   [90, MAX_SPEED_MULTIPLIER, 0]
 ];
 const speedSegments = [];
@@ -291,7 +305,7 @@ const rooftop = {lane: 2, start: 1300, nose: 1620, tail: 2100, end: 2720,
 // Preserve a clear ground approach and landing even at the speed cap.
 const RAMP_ENTRANCE_BUFFER = Math.ceil(MAX_SPEED * 1.1);
 const RAMP_EXIT_BUFFER = Math.ceil(MAX_SPEED * 1.1);
-const APPROACH_SECONDS = 1.4;
+const APPROACH_SECONDS = 1.95;
 
 /**
  * Returns the world-distance span reserved for the ramp, parked train roof, and landing exit.
@@ -390,12 +404,12 @@ function updateRoof(next) {
 
 function getRowObstacleTopY(item) {
   const front = activeRow.y + activeRow.height;
-  if (item.type !== "tall" || front >= 420) return front - item.height;
+  if (front >= 420) return front - item.height;
 
   // Extend only the distant approach. At 420 the extra distance, velocity
   // and acceleration are zero, well before the first possible contact (504).
   const f = Math.max(0, (front + activeRow.lead) / (420 + activeRow.lead));
-  const extraDepth = 1.4 * (1 - f) ** 3 / (f + .002);
+  const extraDepth = 1.1 * (1 - f) ** 3 / (f + .008);
   return front - item.height - extraDepth / DEPTH_PER_UNIT;
 }
 
@@ -487,7 +501,7 @@ function isColliding() {
   const hitbox = getPlayerHitbox();
 
   for (const item of activeRow.obstacles) {
-    if (currentLane !== item.lane) {
+    if (Math.round(lanePosition) !== item.lane) {
       continue;
     }
 
@@ -674,7 +688,7 @@ function resetGame() {
   timeOfDay = selectTimeOfDay();
   departingTrains.length = 0;
   Object.assign(rooftop, {riding:false, level:0, collected:0});
-  currentLane = 1;
+  currentLane = lanePosition = laneFrom = 1;
   spawnTimer = 0;
   elapsedRunSeconds = daily ? 0 : previewSeconds;
   currentSpeed = speedAt(elapsedRunSeconds);
@@ -692,7 +706,7 @@ function resetGame() {
   if (daily) {
     daily = newDaily();
     openingRow();
-    spawnCoinTrail(activeRow.openLanes);
+    spawnCoinTrail(activeRow.openLanes, activeRow.lead);
   } else {
     spawnRow();
   }
@@ -756,7 +770,7 @@ function updateCoins(frameDistance) {
     const coinTop = coin.y;
     const coinBottom = coin.y + COIN_SIZE;
     const overlapsPlayer =
-      coin.lane === currentLane &&
+      coin.lane === Math.round(lanePosition) &&
       coinTop < hitbox.bottomY &&
       coinBottom > hitbox.topY;
 
@@ -779,6 +793,7 @@ function updateCoins(frameDistance) {
  */
 function update(deltaSeconds) {
   const frameDistance = updateSpeed(deltaSeconds);
+  updateLane(deltaSeconds);
   updateSlide(deltaSeconds);
   updateJump(deltaSeconds);
 
@@ -853,14 +868,14 @@ async function startRun(useDaily = false) {
   startButton.hidden = true;
   startLogo.hidden = true;
   muteButton.hidden = false;
-  spawnCoinTrail(activeRow.openLanes);
+  spawnCoinTrail(activeRow.openLanes, activeRow.lead);
   lastTimestamp = null;
 }
 
 function render() {
   updateHud();
   return window.drawJaipur({
-    timeOfDay, ready, stationDistance, distancePixels, coinCount, currentLane, player, coins, activeRow,
+    timeOfDay, ready, stationDistance, distancePixels, coinCount, currentLane, lanePosition, player, coins, activeRow,
     rooftop, roofLift: roofLift(), getRowObstacleTopY, departingTrains, travel: DEPTH_PER_UNIT, spawnDepth: ROAD_SPAWN_DEPTH,
     coinSize: COIN_SIZE, score: lastDisplayedScore
   });
@@ -879,7 +894,7 @@ function moveLeft() {
     rooftop.level = 0;
     rooftop.riding = false;
   }
-  currentLane -= 1;
+  changeLane(-1);
 }
 
 /**
@@ -900,7 +915,7 @@ function moveRight() {
     }
     return;
   }
-  currentLane += 1;
+  changeLane(1);
 }
 
 /**
@@ -1134,10 +1149,12 @@ function gameLoop(timestamp) {
 
 // The visible ready-screen train is the first obstacle, on the extended approach.
 function openingRow() {
-  const preferredLane = canSpawnMovingTrain(2, distancePixels) ? 2 : 0;
+  const lead = Math.ceil(speedAt(elapsedRunSeconds + APPROACH_SECONDS) * APPROACH_SECONDS - player.y);
+  const top = -OBSTACLE_TYPES.tall.height - lead;
+  const preferredLane = canSpawnMovingTrain(2, distancePixels, top) ? 2 : 0;
   Object.assign(activeRow, {
-    active: true, lead: 0, height: OBSTACLE_TYPES.tall.height, y: -OBSTACLE_TYPES.tall.height,
-    openLanes: [0, 1, 2].filter((lane) => lane !== preferredLane && !isLaneReservedAt(lane, distancePixels, -OBSTACLE_TYPES.tall.height, OBSTACLE_TYPES.tall.height)),
+    active: true, lead, height: OBSTACLE_TYPES.tall.height, y: top,
+    openLanes: [0, 1, 2].filter((lane) => lane !== preferredLane && !isLaneReservedAt(lane, distancePixels, top, OBSTACLE_TYPES.tall.height)),
     obstacles: [{ ...OBSTACLE_TYPES.tall, lane: preferredLane }]
   });
 }

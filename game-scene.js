@@ -138,7 +138,7 @@ try{
   scene.add(...trains,sun,fill)
 }catch(error){console.warn('Using original obstacle box',error)}
 const camera=new T.PerspectiveCamera(50,1,.1,50000)
-function draw({rooftop,roofLift,timeOfDay,ready,stationDistance,distancePixels,coinCount,currentLane,player,coins,activeRow,getRowObstacleTopY,departingTrains,travel,spawnDepth,coinSize,score}){
+function draw({rooftop,roofLift,timeOfDay,ready,stationDistance,distancePixels,coinCount,currentLane,lanePosition,player,coins,activeRow,getRowObstacleTopY,departingTrains,travel,spawnDepth,coinSize,score}){
 const W=innerWidth,H=innerHeight,X=W/2,Y=H*.376,S=H/900
 if(c.width!==W||c.height!==H||renderer && renderer.domElement.width!==W){
   c.width=W;c.height=H
@@ -677,11 +677,25 @@ function obstacle(item){
   g.globalAlpha=Math.min(1,Math.max(0,(600-top)/40))
   local(x,Y+t,1,()=>{g.scale(1,.22);glow(0,-12,K*t*.46,'#100e25ff')})
   maintenance(item,x,w,t,back)
+  // Keep the action cue above the runner's head on the centre track.
+  const remaining=player.y-activeRow.y-activeRow.height
+  if(remaining>100){
+    g.globalAlpha*=Math.min(1,(remaining-100)/100,t/(H*.11))
+    const up=item.type==='low'
+    const r=Math.min(w*.28,H*.024)
+    const y=Y+t-(up?45:59)*178*S*t/(playerDepth*56)-r*1.6
+    local(x,y,r,()=>{
+      g.fillStyle='#222036'
+      g.beginPath();g.arc(0,0,1,0,tau);g.fill()
+      g.scale(1,up?1:-1)
+      poly([[-.7,0],[0,-.65],[.7,0],[.7,.52],[0,-.12],[-.7,.52]],'#ffdc54')
+    })
+  }
   g.restore()
 }
 let planted=0
 function drawRunner(){
-  local(laneX(currentLane,playerDepth),H*.822-rooftop.level*roofLift*178*S/56,S,()=>{
+  local(laneX(lanePosition,playerDepth),H*.822-rooftop.level*roofLift*178*S/56,S,()=>{
     if(morning){
       g.save()
       g.rotate(.47)
@@ -699,7 +713,7 @@ function drawRunner(){
       g.restore()
     }
     if(animateRunner&&!ready&&distancePixels>0){
-      planted=animateRunner(g,glow,distancePixels,currentLane,player,travel,(currentLane-1)*K*2/3,player.jumpHeight*178/56,stallLight)
+      planted=animateRunner(g,glow,distancePixels,currentLane,player,travel,(lanePosition-1)*K*2/3,player.jumpHeight*178/56,stallLight)
       return
     }
     // Drive the pose from the existing trajectory, reversing it for landing.
