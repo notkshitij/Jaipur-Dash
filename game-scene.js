@@ -633,7 +633,12 @@ function maintenance(item,x,w,t,back){
   }
   g.restore()
 }
+// Composite the outgoing row separately so the camera never enters it.
+// Both trains in a row share a tail, and therefore the same opacity.
+let passingOpacity=1, passingStart=-1
 function drawTrain(item,tail,heightScale=1){
+  const opacity=1-T.MathUtils.smoothstep(tail,player.y+player.height,690)
+  if(opacity<=0)return
   // Convert both ends to camera-space distances before projection. The
   // nose may cross the near plane while the rear is still on screen.
   const nose=focal*camH/H*(spawnDepth-(tail+item.height)*travel)
@@ -649,10 +654,14 @@ function drawTrain(item,tail,heightScale=1){
   if(nose>0){
     const t=focal*camH/nose
     if(Y+t<H*1.3)local(laneX(item.lane,t),Y+t,1,()=>{
-      g.scale(1,.22);glow(0,-Math.min(12,t*.15),K*t*.46,'#100e25ff')
+      g.globalAlpha*=opacity;g.scale(1,.22);glow(0,-Math.min(12,t*.15),K*t*.46,'#100e25ff')
     })
   }
   if(renderer&&!renderer.getContext().isContextLost()){
+    if(opacity<1){
+      if(passingStart<0)passingStart=trainCount
+      passingOpacity=opacity
+    }
     const model=trains[trainCount++]
     model.visible=true
     model.scale.y=heightScale
@@ -660,12 +669,15 @@ function drawTrain(item,tail,heightScale=1){
     model.position.set(center,0,-nose-trainBounds.max.z*model.scale.z)
   }else{
     // Same bounds for the fallback, including a partially clipped nose.
+    g.save()
+    g.globalAlpha*=opacity
     const scale=focal/Math.max(camera.near,nose)
     const frontY=Y+(camH-roof)*scale,backY=Y+(camH-roof)*rearScale
     const left=center-halfWidth,right=center+halfWidth
     poly([[X+left*rearScale,backY],[X+right*rearScale,backY],
       [X+right*scale,frontY],[X+left*scale,frontY]],item.accentColor)
     rect(X+left*scale,frontY,2*halfWidth*scale,roof*scale,item.color)
+    g.restore()
   }
 }
 function obstacle(item){
@@ -751,14 +763,30 @@ if(deck.visible){
   drawTrain({lane:route.lane,height:route.tail-route.nose,color:'#aa5260',accentColor:'#523d50'},
     tail,deckHeight/3.94)
 }
-const behind=activeRow.active && (activeRow.y>player.y+player.height ||
-  (player.isSliding && activeRow.obstacles.some(o=>o.type==='overhead'&&o.lane===currentLane)))
+const behind=activeRow.active && activeRow.obstacles.some(o=>
+  o.type==='overhead' && o.lane===Math.round(lanePosition) &&
+  (player.isSliding || activeRow.y>player.y+player.height))
 if(behind)drawRunner()
 if(activeRow.active)for(const item of activeRow.obstacles)obstacle(item)
 for(const pass of departingTrains)drawTrain(pass.item,pass.tail)
 if(renderer && !renderer.getContext().isContextLost() && (trainCount || deck.visible)){
-  renderer.render(scene,camera)
-  g.drawImage(renderer.domElement,0,0)
+  const solidCount=passingStart<0?trainCount:passingStart
+  if(solidCount || deck.visible){
+    for(let i=solidCount;i<trainCount;i++)trains[i].visible=false
+    renderer.render(scene,camera)
+    g.drawImage(renderer.domElement,0,0)
+  }
+  if(passingStart>=0){
+    const showDeck=deck.visible
+    deck.visible=false
+    for(let i=0;i<trainCount;i++)trains[i].visible=i>=passingStart
+    renderer.render(scene,camera)
+    deck.visible=showDeck
+    g.save()
+    g.globalAlpha=passingOpacity
+    g.drawImage(renderer.domElement,0,0)
+    g.restore()
+  }
 }else if(deck.visible){
   // Project the same quads for the game's canvas fallback.
   const {position,color}=deck.geometry.attributes
