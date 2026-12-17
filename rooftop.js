@@ -2,7 +2,7 @@
 // The parent transform converts road units to the existing GLB camera space.
 import * as T from 'three'
 
-export function buildDeck(route) {
+export function buildDeck(route,metroMap) {
   const {start,nose,tail,end}=route
   const positions=[],colors=[]
   const vertex=([x,d,h],color)=>{
@@ -38,5 +38,20 @@ export function buildDeck(route) {
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-  return new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
+  const deck=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
+  if(metroMap){
+    const panel=new T.PlaneGeometry(2.18,(tail-nose)/3)
+    const uv=panel.attributes.uv
+    for(let i=0;i<uv.count;i++){
+      uv.setXY(i,(425+403*uv.getX(i))/1254,1-(1242-460*uv.getY(i))/1254)
+    }
+    const metal=new T.MeshBasicMaterial({map:metroMap,color:0xc4c2ca})
+    for(let i=0;i<3;i++){
+      const tile=new T.Mesh(panel,metal)
+      tile.rotation.x=-Math.PI/2
+      tile.position.set(0,1.003,start-nose-(i+.5)*(tail-nose)/3)
+      deck.add(tile)
+    }
+  }
+  return deck
 }

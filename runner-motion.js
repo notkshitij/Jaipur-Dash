@@ -8,7 +8,7 @@ let cursor=0
 function V(x=0,y=0,z=0){return vectors[cursor++].set(x,y,z)}
 const smooth=x=>T.MathUtils.smoothstep(x,0,1)
 const wrap=(x,n)=>((x%n)+n)%n
-const stride=164
+const stride=187
 const stance=14
 const pixels=220*1.1/2.08
 const pitch=Math.atan2(1.61,7),cos=Math.cos(pitch),sin=Math.sin(pitch)
@@ -30,13 +30,77 @@ function kneeFor(hip,ankle,side){
   return V().copy(hip).lerp(ankle,.5).addScaledVector(pole,Math.sqrt(Math.max(0,.405**2-half**2)))
 }
 
-export async function createRunner(){
+const kitPromise=new T.TextureLoader().loadAsync('assets/kit.png').then(map=>{
+  map.colorSpace=T.SRGBColorSpace
+  return map
+}).catch(()=>null)
+
+export async function createRunner(officer=false){
   const {scene}=await new GLTFLoader().loadAsync('assets/models/runner-rig.glb')
   const parts=Object.fromEntries(scene.children.map(o=>[o.name,o]))
+  // Tailor the existing rig in bind space. Keep joint endpoints unchanged.
+  for(const part of scene.children)part.traverse(mesh=>{
+    if(!mesh.isMesh)return
+    const geo=mesh.geometry, pos=geo.attributes.position
+    const name=mesh.material.name
+    const head=part===parts.torso&&['Umber','Espresso'].includes(name)
+    const cloth=['Lagoon','Hood','Midnight twill'].includes(name)
+    if(!head&&!cloth)return
+    const colors=[]
+    for(let i=0;i<pos.count;i++){
+      let x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
+      if(head){
+        pos.setXYZ(i,x*.84,.49+(y-.49)*.90,(z+.17)*.87-.17)
+        continue
+      }
+      const body=part===parts.torso
+      const angle=Math.atan2(x,z)
+      const fold=Math.sin(y*(body?86:36)+2.4*Math.sin(angle*2+y*4)+angle)
+      const weight=body?1-smooth((y-.12)/.32):Math.sin(Math.PI*smooth(y))
+      const radius=(body?1:/arm/i.test(part.name)?.84:.94)+fold*weight*.036
+      pos.setXYZ(i,x*radius,y,z*radius)
+      const shade=.93+weight*fold*.14-(body&&name==='Lagoon'?.29*smooth((y-.32)/.12):0)
+      colors.push(shade,shade,shade)
+    }
+    if(cloth){
+      geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+      mesh.material.vertexColors=true
+      mesh.material.roughness=.92
+      geo.computeVertexNormals()
+    }
+  })
   const fabric=[]
   scene.traverse(mesh=>{
     if(mesh.isMesh && ['Lagoon','Hood','Rib knit'].includes(mesh.material.name))
       fabric.push([mesh.material,mesh.material.color.clone()])
+  })
+  const kit=officer?null:await kitPromise
+  const clothes=[]
+  if(kit)for(const part of scene.children)part.traverse(mesh=>{
+    if(!mesh.isMesh)return
+    const name=mesh.material.name
+    const hair=name==='Espresso',pants=name==='Midnight twill'
+    const jacket=name==='Lagoon'||name==='Hood'
+    if(!hair&&!pants&&!jacket)return
+    const geo=mesh.geometry
+    geo.computeBoundingBox()
+    const box=geo.boundingBox,pos=geo.attributes.position
+    const uv=[]
+    const torso=part===parts.torso&&jacket
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),y=pos.getY(i)
+      const u=torso?.5+x/.48:(x-box.min.x)/(box.max.x-box.min.x)
+      const v=torso?y/.59:(y-box.min.y)/(box.max.y-box.min.y)
+      uv.push((pants||(!torso&&jacket)?.5:0)+.012+.476*T.MathUtils.clamp(u,0,1),
+        (pants||torso?.5:0)+.012+.476*T.MathUtils.clamp(v,0,1))
+    }
+    geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+    const detailed=mesh.material.clone()
+    detailed.map=kit
+    detailed.color.setScalar(hair?.78:1.3)
+    detailed.roughness=.78
+    if(jacket)clothes.push([mesh,mesh.material,detailed])
+    else mesh.material=detailed
   })
   const bun=new T.Group(),turban=new T.Group()
   function ball(group,x,y,z,w,h,d,color){
@@ -53,11 +117,42 @@ export async function createRunner(){
   }
   ball(turban,.11,.84,-.015,.052,.068,.045,0xffd453)
   parts.torso.add(bun,turban)
+  if(officer){
+    ball(parts.torso,0,.834,-.175,.148,.085,.18,0xb38955)
+    ball(parts.torso,0,.79,-.17,.148,.035,.18,0x292437)
+    ball(parts.torso,0,.06,0,.215,.045,.17,0x392525)
+    scene.traverse(o=>{
+      if(!o.isMesh)return
+      const color={'Lagoon':0xcfaa72,'Hood':0xc59e66,'Rib knit':0x60462d,'Midnight twill':0x957149,'Canvas':0x302827}[o.material.name]
+      if(color)o.material.color.setHex(color)
+    })
+  }
+  // A contoured running vest, piping and reflective tabs follow the rib cage.
+  const vest=new T.Group()
+  if(!officer){
+    parts.torso.add(vest)
+    ball(vest,0,.244,.139,.132,.173,.063,0x162033)
+    ball(vest,0,.241,.169,.105,.14,.044,0x35475b)
+    for(const side of [-1,1]){
+      ball(vest,side*.113,.30,.128,.026,.184,.035,0x212333).rotation.z=-side*.21
+      ball(vest,side*.066,.24,.208,.009,.064,.005,0xc7e0db).rotation.z=-side*.29
+      ball(parts.torso,side*.116,.68,-.17,.022,.042,.026,0x9d5433)
+    }
+    ball(vest,0,.18,.211,.038,.012,.006,0xffa732)
+  }
+  for(const group of [bun,turban]){
+    group.scale.setScalar(.85)
+    group.position.set(0,.083,-.025)
+  }
   let equipped
   function dress(){
+    if(officer){bun.visible=turban.visible=false;return}
     const {runner,outfit}=window.runnerStyle
     if(equipped===runner+outfit)return
     equipped=runner+outfit
+    const detailed=kit&&outfit==='Lagoon'
+    vest.visible=!detailed
+    for(const [mesh,plain,texture] of clothes)mesh.material=detailed?texture:plain
     bun.visible=runner==='Meera';turban.visible=runner==='Veer'
     const shade={Gulabi:0xe82868,Marigold:0xff931a,Indigo:0x5847ea}[outfit]
     for(const [material,base] of fabric){
@@ -70,15 +165,15 @@ export async function createRunner(){
   camera.position.set(0,2.45,7)
   camera.lookAt(0,.84,0)
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true})
-  renderer.setSize(270,360)
+  renderer.setSize(324,432)
   function lamp(x,y,z,color,power){
     const light=new T.DirectionalLight(color,power)
     light.position.set(x,y,z)
     scene.add(light)
   }
-  lamp(-2,1.4,.1,0xffab70,3.2)
+  lamp(-2,1.4,.1,0xffab70,4.2)
   lamp(2,1,.6,0xffce98,1.55)
-  lamp(0,2,3,0xe9f0ff,1.09)
+  lamp(0,2,3,0xe9f0ff,.72)
   scene.add(new T.HemisphereLight(0xfff6ef,0xbac1e0,1.03))
 
   const chaiLamp=new T.PointLight(0xffaa56,0,10)
@@ -90,7 +185,7 @@ export async function createRunner(){
   // Render-only state. No interpolation of the lane centre or jump trajectory.
   let lastPhase=0,last=0,lane=1,bank=0,turn=0,turnStart=-Infinity,turnFrom=0
   let airborne=false,landing=-Infinity,origin=0
-  return function animate(ctx,shadow,distance,seconds,currentLane,player,travel,trackSlope,lift,stallLight){
+  function animate(ctx,shadow,distance,seconds,currentLane,player,travel,trackSlope,lift,stallLight){
     dress()
     cursor=0
     if(distance<=0||distance<last){
@@ -100,7 +195,7 @@ export async function createRunner(){
     }
     // Blend a steady cadence with distance so top speed lengthens the
     // stride instead of making the legs spin faster and faster.
-    const clock=.45*distance+.55*365*seconds
+    const clock=.39*distance+.61*389*seconds
     const travelled=Math.max(0,clock-lastPhase)
     lastPhase=clock
     last=distance
@@ -127,8 +222,8 @@ export async function createRunner(){
       :wrap(clock-origin,stride)
     const angle=phase*2*Math.PI/stride
     const tuck=smooth(player.jumpHeight/91)
-    const hipY=.827-.048*Math.cos(2*angle-.22)*(1-tuck)-.109*absorb
-    const pivot=V(-.035*Math.cos(angle-.18)*(1-tuck),hipY,0)
+    const hipY=.827-.026*Math.cos(2*angle-.22)*(1-tuck)-.109*absorb
+    const pivot=V(-.016*Math.cos(angle-.18)*(1-tuck),hipY,0)
     const slide=player.isSliding
     const lower=slide?smooth((player.slideDuration-player.slideTimer)/.105)*smooth(player.slideTimer/.14):0
     // Turn the hips across the track so the extended leg reads in rear view.
@@ -136,7 +231,7 @@ export async function createRunner(){
     pivot.lerp(V(0,.175,-.09),lower)
     const torso=parts.torso
     torso.position.copy(pivot)
-    torso.rotation.set(-.155-.12*absorb+.027*Math.cos(2*angle-.45),.23*Math.sin(angle-.12)*(1-tuck),-.205*bank+.045*Math.cos(angle)*(1-tuck),'ZXY')
+    torso.rotation.set(-.19-.12*absorb+.027*Math.cos(2*angle-.45),.17*Math.sin(angle-.12)*(1-tuck),-.14*bank+.018*Math.cos(angle)*(1-tuck),'ZXY')
     torso.rotation.x=T.MathUtils.lerp(torso.rotation.x,1.01,lower)
     torso.rotation.y*=1-lower
     torso.rotation.z=T.MathUtils.lerp(torso.rotation.z,.09,lower)
@@ -184,7 +279,7 @@ export async function createRunner(){
       }
       const shoulder=V(side*.185,.456,-.097).applyQuaternion(torso.quaternion).add(pivot)
       // Rotate fixed-length links. The hand trails the elbow on reversal.
-      const drive=.22+.94*swing
+      const drive=.22+.78*swing
       const bend=.38-.85*side*Math.sin(angle-.32)
       const elbow=V(side*(.25+.025*swing),1.315-.285*Math.cos(drive),-.097+.285*Math.sin(drive))
       const wrist=V(side*(.232+.065*swing),elbow.y+.263*Math.sin(bend),elbow.z-.263*Math.cos(bend))
@@ -214,4 +309,47 @@ export async function createRunner(){
     ctx.restore()
     return planted
   }
+
+  if(!officer){
+    for(const [mesh,plain] of clothes)mesh.material=plain
+    const atlas=document.createElement('canvas')
+    atlas.width=80*16;atlas.height=160*3
+    const ctx=atlas.getContext('2d')
+    vest.visible=false
+    renderer.setSize(120,160)
+    for(let row=0;row<3;row++){
+      bun.visible=row===1;turban.visible=row===2
+      for(const [mat] of fabric)mat.color.setHex([0x963e35,0x247a70,0xd89950][row])
+      for(let frame=0;frame<16;frame++){
+        cursor=0
+        const a=frame*Math.PI/8
+        const hip=V(.023*Math.sin(a),.849-.021*Math.cos(2*a),0)
+        parts.torso.position.copy(hip)
+        parts.torso.rotation.set(-.045,.11*Math.cos(a),-.025*Math.sin(a))
+        parts.pelvis.position.copy(hip)
+        parts.pelvis.rotation.y=-.09*Math.cos(a)
+        for(const side of [-1,1]){
+          const key=side<0?'L':'R',swing=side*Math.cos(a)
+          const root=V(side*.092,0,0).add(hip)
+          const ankle=V(side*.099,.10+.106*Math.max(0,side*Math.sin(a)),.275*swing)
+          const knee=kneeFor(root,ankle,side)
+          segment(parts['thigh'+key],root,knee)
+          segment(parts['shin'+key],knee,ankle)
+          parts['shoe'+key].position.copy(ankle)
+          const shoulder=V(side*.185,.456,-.097).applyQuaternion(parts.torso.quaternion).add(hip)
+          const elbow=V(side*.05,-.274,-.091*swing).add(shoulder)
+          const wrist=V(0,-.247,-.072-.09*swing).add(elbow)
+          segment(parts['arm'+key],shoulder,elbow)
+          segment(parts['forearm'+key],elbow,wrist)
+        }
+        renderer.render(scene,camera)
+        ctx.drawImage(renderer.domElement,20,0,80,160,frame*80,row*160,80,160)
+      }
+    }
+    renderer.setSize(324,432)
+    vest.visible=true
+    equipped=null;dress()
+    animate.walkers=atlas
+  }
+  return animate
 }

@@ -6,6 +6,7 @@ import {createRunner} from './runner-motion.js'
 // Bundle with esbuild game-scene.js --bundle --minify --format=esm --outfile=assets/game.min.js (three 0.187.0).
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 // Rasterize the enamel badges once for both track and HUD sizes.
 const colors={Magnet:'#ff878e',Shield:'#71edff',Double:'#ffe486',Board:'#dbb1ff'}
@@ -55,6 +56,18 @@ function makeBadge(kind,size=192){
 const badges=Object.fromEntries(Object.keys(colors).map(k=>[k,makeBadge(k)]))
 
 const hudBadges=Object.fromEntries(Object.keys(colors).map(k=>[k,makeBadge(k,22)]))
+const gravel=document.createElement('canvas')
+gravel.width=gravel.height=256
+const stone=gravel.getContext('2d')
+for(let i=0;i<21000;i++){
+  stone.fillStyle=i%2?'#fff2d43a':'#1a0f2280'
+  stone.fillRect(Math.random()*256,Math.random()*256,1+Math.random()*3,1.6)
+}
+const city=new Image(), bazaar=new Image(), streets=new Image()
+city.src='assets/jaipur.png'
+streets.src='assets/streets.png'
+bazaar.src='assets/bazaar.png'
+await Promise.allSettled([city.decode(),bazaar.decode(),streets.decode()])
 const skyline=document.createElement('canvas')
 let skyPreset
 const c=document.querySelector('canvas'),g=c.getContext('2d')
@@ -104,8 +117,10 @@ const poses=(folder,count,first)=>Promise.all(Array.from({length:count},async (_
 }))
 // The ready scene uses only the PNG. Prepare the animated rig concurrently
 // and gate the first run, not the first paint, on its completion.
-let animateRunner, stride=[], jump=[]
-window.runnerReady=createRunner().then(rig=>{animateRunner=rig}).catch(async error=>{
+let officer
+createRunner(true).then(fn=>officer=fn).catch(console.warn)
+let walkers, animateRunner, stride=[], jump=[]
+window.runnerReady=createRunner().then(rig=>{animateRunner=rig;walkers=rig.walkers}).catch(async error=>{
   console.warn("Using sprite runner",error)
   const frames=await Promise.all([poses('stride',12,0),poses('jump',8,1)])
   stride=frames[0]
@@ -200,14 +215,61 @@ function batchCarriage(root){
   }
   return result
 }
-let renderer, trainBounds, trains=[]
+// Keep the original wheel assemblies and collision bounds. The six faces
+// of each rounded panel have independent UVs, including the curved cab edges.
+async function metro(model){
+  const map=await new T.TextureLoader().loadAsync('assets/metro.png')
+  map.colorSpace=T.SRGBColorSpace
+  map.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())
+  metroMap=map
+  const steel=new T.MeshStandardMaterial({map,roughness:.48,emissiveMap:map,emissive:0x686068})
+  const frame=new T.Group()
+  for(const part of [...model.children]){
+    if(/^(Bogie|Cylinder|Keel)/.test(part.name))frame.add(part)
+  }
+  const car=batchCarriage(frame)
+  const cab=[5,778,409,468],roof=[425,782,403,460]
+  function panel(w,h,d,y,z,r,faces){
+    const geo=new RoundedBoxGeometry(w,h,d,4,r)
+    const uv=geo.attributes.uv
+    for(const group of geo.groups){
+      const [x0,y0,width,height]=faces[group.materialIndex]
+      for(let i=group.start;i<group.start+group.count;i++)
+        uv.setXY(i,(x0+width*uv.getX(i))/1254,1-(y0+height*(1-uv.getY(i)))/1254)
+    }
+    geo.clearGroups()
+    const mesh=new T.Mesh(geo,steel)
+    mesh.position.set(0,y,z)
+    car.add(mesh)
+  }
+  const side=[4,3,1246,381],reverse=[4,391,1246,374]
+  panel(3.02,3.35,13.6,1.99,0,.23,[side,reverse,roof,roof,cab,cab])
+  for(const z of [-3,3])panel(1.48,.19,3.35,3.745,z,.07,Array(6).fill(roof))
+  return car
+}
+let metroMap, renderer, trainBounds, trains=[]
 try{
   const {scene:model}=await new GLTFLoader().loadAsync('assets/models/jaipur-train.glb')
   renderer=new T.WebGLRenderer({alpha:true,antialias:true})
   trainBounds=new T.Box3().setFromObject(model,true)
-  const carriage=batchCarriage(model)
+  const carriage=await metro(model).catch(()=>batchCarriage(model))
   // Two incoming, two departing and one ramp train can share a frame.
   // Clones share geometry and materials. Keep them for subsequent rows.
+  // A steady pair of lights distinguishes approaching trains without flashing.
+  const lamps=new T.Group()
+  lamps.name='headlights'
+  const lens=new T.CircleGeometry(.089,16)
+  const bulb=new T.MeshBasicMaterial({color:0xfffee2})
+  const halo=new T.MeshBasicMaterial({color:0xffcf74,transparent:true,opacity:.26,depthWrite:false,blending:T.AdditiveBlending})
+  for(const side of [-1,1]){
+    for(const mat of [bulb,halo]){
+      const light=new T.Mesh(lens,mat)
+      light.position.set(side*1.03,1.32,6.83)
+      if(mat===halo)light.scale.setScalar(2.3)
+      lamps.add(light)
+    }
+  }
+  carriage.add(lamps)
   trains=[carriage]
   scene.add(...trains,sun,fill)
 }catch(error){console.warn('Using original obstacle box',error)}
@@ -218,8 +280,9 @@ if(c.width!==W||c.height!==H||renderer && renderer.domElement.width!==W){
   c.width=W;c.height=H
   renderer?.setSize(W,H)
 }
-const zone=Math.floor(distancePixels/6800)%districts.length
-const dusk=timeOfDay==='night'?1:Math.round(T.MathUtils.smoothstep(elapsedRunSeconds,8,60)*120)/120
+g.save()
+const zone=0
+const dusk=window.runnerStyle.theme==='Diwali'?1:timeOfDay==='night'?1:Math.round(T.MathUtils.smoothstep(elapsedRunSeconds,8,60)*120)/120
 const light=palette(timeOfDay,dusk),night=dusk>.57,morning=!night
 if(light!==currentLight){
   sun.color.set(light.sun)
@@ -245,6 +308,7 @@ function repeat(period,fn){
 // One cache slot, replaced on resize or preset change. Moving scenery
 // is still projected every frame within the fixed repeat window.
 if(skyZone!==zone || skyPreset!==light || skyline.width!==W || skyline.height!==Math.ceil(Y)){
+g.save();g.resetTransform()
 skyline.width=W
 skyline.height=Math.ceil(Y)
 skyPreset=light;skyZone=zone
@@ -271,12 +335,30 @@ rect(x,Y-h,17,h+1,light.skyline[i])
 if(i)for(let k=0;k<3;k++)if(rand()<.5)rect(x+k*5,Y-h+6,2,3,night?'#ffc37c':'#6d485960')
 }}
 local(X,Y,Math.min(S,W/410),()=>landmark(zone,{rect,dot,path,local},night))
+if(city.naturalWidth){
+  const h=city.height/4,w=Math.max(W,Y*3.35)
+  g.drawImage(city,0,4,city.width,h-8,X-w/2,0,w,Y+1)
+  g.fillStyle='rgba(12,17,49,'+(zone<2?dusk*.5:.05)+')'
+  g.fillRect(0,0,W,Y)
+}
 skyline.getContext('2d').drawImage(c,0,0)
-}else{
+g.restore()
+}
+{
   g.drawImage(skyline,0,0)
 }
 const K=Math.min(1.45,W/H*1.32), edge=t=>X+K*t
 rect(0,Y,W,H-Y,grad(Y,H,...light.road))
+g.save()
+g.globalAlpha=.25
+for(let i=24;i>0;i--){
+  const z=i+1.45-scroll%1
+  const t=H/z,b=H/(z+1)
+  if(t<2||b>H-Y)continue
+  const w=K*t/3
+  for(let k=-3;k<3;k++)g.drawImage(gravel,X+k*w,Y+b,w+.4,t-b+.5)
+}
+g.restore()
 function band(a,b,t,u,f){quad(X+a*K*t,Y+t,X+b*K*t,Y+t,X+b*K*u,Y+u,X+a*K*u,Y+u,f)}
 // Soft shadows from the westward railing and poles. Project onto the
 // ground before painting the rails, collectibles, and moving actors.
@@ -412,7 +494,7 @@ if(j<0){
 }else{
   band(1.02,3,0,H,light.walk)
   const o=1.34
-  repeat(22,(at,offset)=>{
+  if(!bazaar.naturalWidth)repeat(22,(at,offset)=>{
   // A small solid storefront in the track's coordinates. X is measured in
   // half-track widths, height in camera heights below the horizon. Interpolate
   // longitudinal distances BEFORE projecting, just like the moving sleepers.
@@ -630,8 +712,116 @@ if(j<0){
 }
 g.restore()
 }
-streetLife({scroll,H,X,Y,K,local,rect,dot,path,g,night})
+// Inverse project each section of the shop wall into its own depth.
+const weather=window.runnerStyle.weather
+const rainLevel=weather==='Rain'?1:weather==='Auto'&&rewards.event==='Monsoon'?Math.min(1,rewards.eventTime,7-rewards.eventTime):0
+const mist=weather==='Haze'?1:weather==='Auto'?.5+.5*Math.sin(rewards.clock*.16):0
+if(bazaar.naturalWidth){
+  for(const side of [-1,1]){
+    const distance=side<0?2.55:1.34
+    const dx=distance*K
+    const strip=W>1700?2:1
+    for(let x=Math.ceil(dx*H/31);x<X+10;x+=strip){
+      const t=x/dx
+      const z=H/t
+      // Each facade occupies a fixed stretch of street, independent of camera position.
+      const world=scroll*.48+z
+      const section=Math.floor(world/1.85)
+      const district=Math.floor(world/(6800*travel))%4
+      const block=Math.floor(section/5)
+      const seed=(block*13+district*7+(side>0?3:0))
+      const shop=(section*(seed%2?2:3)+seed)%5
+      const sheet=streets.naturalWidth?streets:bazaar
+      const row=seed%7===0?(district+1)%4:district
+      const sy=sheet===streets?sheet.height*row/4+3:0
+      const sh=sheet===streets?sheet.height/4-6:sheet.height
+      const phase=(world/1.85)%1
+      const span=Math.min(sheet.width/5,Math.max(1,sheet.width*z*strip/(9.25*x)))
+      const sx=Math.max(0,Math.min(sheet.width-span,(shop+(side===1?1-phase:phase))*sheet.width/5-span/2))
+      const left=side===1?X+x:X-x-strip
+      g.globalAlpha=Math.min(1,(31-z)/7)
+      g.drawImage(sheet,sx,sy,span,sh,left,Y-t*.92,strip+.05,t*1.92)
+      if(rainLevel){
+        g.globalAlpha*=.17*rainLevel
+        g.save();g.translate(0,Y+t);g.scale(1,-1)
+        g.drawImage(sheet,sx,sy+sh*.65,span,sh*.35,left,-t*.55,strip+.4,t*.55)
+        g.restore()
+      }
+    }
+    g.globalAlpha=1
+    const xx=X+side*(X+10)
+    poly([[X,Y],[xx,Y-(X+10)*.92/dx],[xx,Y+(X+10)/dx]],'rgba(18,19,47,'+(.11+.36*dusk)+')')
+  }
+}
+// Walk cycles are baked from the same rig to avoid extra WebGL passes during play.
+if(walkers)for(let i=6;i>=0;i--){
+  const z=1+((i*4.2+29.4-(scroll*.48-elapsedRunSeconds*.22)%29.4)%29.4)
+  const t=H/z,x=X+(1.13+.046*(i%3))*K*t
+  if(x>W+t*.1||onPlatform(scroll+z-1/.446-stationDistance*travel))continue
+  local(x,Y+t,t*(.49+.025*(i%3)),()=>{
+    g.globalAlpha=Math.min(1,(30.4-z)/4)
+    g.beginPath();g.ellipse(0,0,.18,.036,0,0,tau);g.fillStyle='#20162d69';g.fill()
+    const frame=Math.floor(elapsedRunSeconds*(14+i%4)+i*7)%16
+    g.drawImage(walkers,frame*80,(i%3)*160,80,160,-.29,-1.04,.58,1.16)
+  })
+}
+streetLife({scroll,H,X,Y,K,local,dot,g,night,rainLevel})
 drawStation({g,W,H,X,Y,K,scroll,travel,stationDistance,night,morning,poly,rect,glow})
+// Atmospheric perspective and sunlight across the rails.
+const haze=g.createLinearGradient(0,Y-H*.09,0,Y+H*.18)
+haze.addColorStop(0,'#ffc38100')
+haze.addColorStop(.34,night?'#9369c94d':'#ffe1b589')
+haze.addColorStop(1,'#ffce9900')
+rect(0,0,W,H,haze)
+if(!night)glow(X-W*.19,Y*.55,H*.55,'#ffcd803b')
+const {theme,target}=window.runnerStyle
+const {clock,eventTime,event}=rewards
+const paints=['#ff5577','#ffe869','#54eecc','#bb81ff']
+if(theme==='Diwali'){
+  for(let i=0;i<36;i++){
+    const x=W*i/35,y=H*(.125+.06*Math.abs(Math.sin(i*Math.PI/7)))
+    glow(x,y,14,'#ffaf52aa');dot(x,y,3,'#fff3ad')
+  }
+  for(let i=0;i<4;i++){
+    const p=(clock*.56+i*.31+.2)%1
+    for(let j=0;j<24;j++){
+      const a=j*tau/24
+      dot(W*(.14+i*.24)+Math.cos(a)*p*90*S,H*.23+Math.sin(a)*p*90*S+30*p*p,2*(1-p),paints[i])
+    }
+  }
+}
+if(theme==='Uttarayan'||(eventTime&&event==='Kite parade')){
+  for(let i=0;i<12;i++)local(W*((i*.347+.012*clock)%1),H*(.19+.088*Math.sin(i*12.3+clock)),.55+S*.45,()=>{
+    g.rotate(.35*Math.cos(i+clock))
+    path('M0 13 Q14 26 0 42',null,'#fff6cb',1)
+    path('M0 -16L14 0L0 16L-14 0Z',paints[i%4],'#fff4cb',1)
+    path('M0 -16V16L-14 0Z','#36205355')
+  })
+}
+if(theme==='Holi'){
+  for(let i=0;i<16;i++)glow(i*W/15,Y*.8+Math.sin(i+clock)*30,H*.14,paints[i%4]+'aa')
+}
+if(theme==='Holi'||eventTime&&event==='Gold rush'){
+  for(let i=0;i<95;i++)dot((i*131+W*10+Math.sin(clock+i)*22)%W,(i*73+clock*68)%H,2,eventTime&&event==='Gold rush'?'#ffdc68':paints[i%4])
+}
+if(mist||rainLevel){
+  g.save()
+  g.globalAlpha=.48*mist+.36*rainLevel
+  glow(X,Y,H*.58,rainLevel?'#c6d8edcc':'#ffd4a7cc')
+  g.restore()
+}
+if(rainLevel){
+  g.save()
+  g.globalAlpha=rainLevel
+  rect(0,0,W,H,'#18335555')
+  for(let i=0;i<56;i++){
+    const t=H/(1+(i*.52+30-scroll%30)%30)
+    const x=X+(i%2?1:-1)*K*t*.87
+    glow(x,Y+t,t*.13,i%3?'#ffb85842':'#a6edff44')
+    rect(x-t*.018,Y+t,t*.036,t*.21,'#ffe2a32a')
+  }
+  g.restore()
+}
 const focal=H*.88, lane=3.95, camH=lane*1.5/K
 const laneX=(i,t)=>X+(i-1)*K*t*2/3
 const playerDepth=H*.446
@@ -750,6 +940,7 @@ function drawTrain(item,tail,heightScale=1,opacity=1){
     }
     const model=trains[trainCount++]
     model.visible=true
+    model.getObjectByName("headlights").visible=!!item.oncoming
     model.scale.y=heightScale
     model.scale.z=(rear-nose)/(trainBounds.max.z-trainBounds.min.z)
     model.position.set(center,-drop,-nose-trainBounds.max.z*model.scale.z)
@@ -789,6 +980,13 @@ function drawRunner(){
       glow(88,0,120,'#361e4199')
       g.restore()
     }
+    if(!night){
+      g.save()
+      g.transform(1,0,.53,-.36,0,0)
+      g.globalAlpha=.27
+      path('M-23 0L-30 -64L-19 -98L-32 -146L-14 -166Q0 -207 14 -166L32 -146L19 -98L30 -64L23 0L8 0L0 -76L-8 0Z','#321933')
+      g.restore()
+    }
     g.save();g.scale(1,.21);glow(0,-10,90,night?'#0e0924ff':'#1f1f37c9');g.restore()
     if(stallLight.power){
       g.save()
@@ -814,7 +1012,7 @@ function drawRunner(){
         rect(-38,6,76,4,'#b784ff',2)
       })
     }
-    if(animateRunner&&!ready&&distancePixels>0){
+    if(animateRunner){
       planted=animateRunner(g,glow,distancePixels,elapsedRunSeconds,currentLane,player,travel,(lanePosition-1)*K*2/3,player.jumpHeight*178/56,stallLight)
       return
     }
@@ -843,7 +1041,7 @@ const unitZ=focal*camH/H*travel
 const groundZ=distance=>1/.446+(distance-distancePixels)*travel
 const deckHeight=roofLift*178*S/56*camH/playerDepth
 if(!deck){
-  deck=buildDeck(route)
+  deck=buildDeck(route,metroMap)
   scene.add(deck)
 }
 deck.visible=groundZ(route.end)>0
@@ -915,7 +1113,41 @@ if(rewards.pickup){
   })
 }
 if(!behind)drawRunner()
+if(!ready&&officer&&(rewards.chase||clock<3)){
+  const left=rewards.chase||3-clock
+  const x=laneX(rewards.copLane,playerDepth)+Math.min(93*S,W*.14)*(1-2*Math.min(1,Math.max(0,rewards.copLane-1)))
+  local(x,H*(1.045+.26*(1-Math.min(1,left/1.7))),S*1.14,()=>{
+    officer(g,glow,distancePixels+57,elapsedRunSeconds,1,{jumpHeight:0,isSliding:false},travel,0,0,{x:0,z:0,power:0})
+    rect(-28,-138,56,17,'#272737',3)
+    text('POLICE',0,-129,12,'white')
+  })
+}
 function text(str,x,y,size,f){g.fillStyle=f;g.font='900 '+size+'px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(str,x,y)}
+if(rainLevel){
+  g.save()
+  g.globalAlpha=rainLevel
+  for(let layer=1;layer<=3;layer++){
+    g.strokeStyle='rgba(213,233,255,'+(.08*layer)+')'
+    g.lineWidth=.48*layer
+    g.beginPath()
+    for(let i=0;i<125;i++){
+      const y=(i*97+clock*H*(.65+layer*.39))%(H+60)-30
+      const x=(i*167+layer*91+W-y*.14)%W
+      g.moveTo(x,y);g.lineTo(x-layer*1.6,y+layer*10)
+    }
+    g.stroke()
+  }
+  for(let i=0;i<45;i++){
+    const p=(clock*2+i*.37)%1
+    g.globalAlpha=(1-p)*rainLevel*.6
+    g.beginPath();g.ellipse((i*137)%W,H*(.58+(i*.173)% .42),9*p,2*p,0,0,tau);g.stroke()
+  }
+  g.restore()
+}
+const shade=g.createRadialGradient(X,H*.51,H*.23,X,H*.51,Math.hypot(X,H*.55))
+shade.addColorStop(0,'#130e2000');shade.addColorStop(1,'#130e2059')
+rect(-8,-8,W+16,H+16,shade)
+g.restore()
 const pad=W<600?18:36
 for(let j=0;j<2;j++)local(j?W-pad-86:pad,26,1,()=>{
 rect(0,0,j?86:112,40,'#fac58688',20)
@@ -966,6 +1198,17 @@ if(!ready){
   rect(X-w/2,H-36,w,25,'#201838dc',13)
   text(districts[zone].toUpperCase(),X,H-23,11,'#ffdb92')
 }
+if(target){
+  rect(pad,ready?125:127,112,24,'#251934ed',12)
+  text((score>target?'WON ':'BEAT ')+target,pad+56,ready?137:139,12,'#ffdf83')
+}
+if(!ready){
+  const status=rewards.grace?'SAFE':rewards.chase?'POLICE':eventTime?event:''
+  if(status){
+    rect(12,H-63,124,24,'#261933ed',12)
+    text(status.toUpperCase()+' '+Math.ceil(rewards.grace||rewards.chase||eventTime)+'s',74,H-51,11,'#ffdc88')
+  }
+}
 if(!ready)arrival(g,W,H,scroll-stationDistance*travel,rect)
 // Align the painted button with its safe-area-aware HTML touch target.
 if(ready)local(X,document.getElementById('startButton').offsetTop,S,()=>{
@@ -983,5 +1226,5 @@ window.stationNumber=stationNumber
 window.drawJaipur=draw
 await previewDecoded
 const script=document.createElement('script')
-script.src='game.js?v=city7'
+script.src='game.js?v=motion17'
 document.body.append(script)

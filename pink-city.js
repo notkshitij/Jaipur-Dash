@@ -63,51 +63,42 @@ export function landmark(zone,{rect,dot,path,local},night){
   }
 }
 
-// Roadside traffic stays outside the three playable lanes.
-export function streetLife({scroll,H,X,Y,K,local,rect,dot,path,g,night}){
-  for(let i=0;i<3;i++){
-    const speed=i===1?1:1.18
-    const z=1+((i*8+24-(scroll*speed)%24)%24)
-    const t=H/z,side=i===1?1:-1
-    if(1.08*K*t>X)continue
+// Each crop extends to the tire or hoof contact line in the atlas.
+const traffic=new Image()
+traffic.src='assets/traffic.png'
+const crops=[
+  [48,40,595,666,68,[[-19,-30],[10,-30]]],
+  [680,10,670,697,74,[]],
+  [1400,24,772,675,93,[[-40,-30],[8,-30]]]
+]
+export function streetLife({scroll,H,X,Y,K,local,dot,g,night,rainLevel}){
+  if(!traffic.naturalWidth)return
+  for(const i of [0,2,1]){
+    const z=1+((i*8+24-scroll*(i===1?.48:1.12)%24)%24)
+    const t=H/z
+    if(1.02*K*t>X)continue
+    const [sx,sy,sw,sh,h,lights]=crops[i],w=h*sw/sh
     const scale=t/104*Math.min(1,K/1.05)
-    local(X+side*(i===1?1.42:1.64)*K*t,Y+t,scale,()=>{
-      g.globalAlpha=Math.min(1,(25-z)/5)
-      g.beginPath();g.ellipse(0,-1,43,6,0,0,Math.PI*2)
-      g.fillStyle='#22162c66';g.fill()
-      if(i===1){
-        for(let leg=0;leg<4;leg++){
-          const x=leg*12-22
-          rect(x,-43,5,44,'#95512e');rect(x-2,-4,9,5,'#482439')
-        }
-        path('M-29 -41 Q-38 -70 -19 -63 Q-8 -91 11 -65 Q24 -59 26 -90 L41 -89 Q32 -64 29 -48 Q13 -31 -29 -41Z','#c27a3b')
-        rect(23,-99,27,15,'#cf8846',7);dot(35,-94,2,'#321934')
-        rect(-21,-62,35,18,'#c92e51',3);rect(-20,-53,33,4,'#ffcc43')
-        path('M26 -96L23 -107L31 -99 M34 -98L37 -106L39 -96','#93502f')
-        path('M-27 -55Q-40 -48 -35 -35',null,'#773b27',3)
-        for(let n=-18;n<14;n+=8)dot(n,-45,2,'#ffd164')
-        return
+    const x=X+(i===1?1.17:-1.62)*K*t
+    local(x,Y+t,scale,()=>{
+      const alpha=Math.min(1,(25-z)/5)
+      g.globalAlpha=alpha
+      const shadow=g.createRadialGradient(0,0,0,0,0,w*.65)
+      shadow.addColorStop(0,'#160f19dd');shadow.addColorStop(1,'#20132400')
+      g.save();g.scale(1,.19);g.fillStyle=shadow
+      g.fillRect(-w,-w,2*w,2*w);g.restore()
+      if(rainLevel){
+        g.save();g.scale(1,-.52);g.globalAlpha*=rainLevel*.18
+        g.drawImage(traffic,sx,sy,sw,sh,-w/2,-h,w,h);g.restore()
       }
-      const bus=i===2,w=bus?44:34,h=bus?102:68
-      for(const x of [-w+9,w-9])rect(x-6,-19,12,20,'#251934',4)
-      rect(-w,-h,2*w,h-10,bus?'#db4d35':'#157954',10)
-      rect(-w,-h,2*w,h*.55,bus?'#fff2be':'#ffc528',10)
-      rect(5-w,14-h,2*w-10,h*.36,'#203249',5)
-      rect(-2,14-h,4,h*.36,'#694447')
-      for(const x of [10-w,w-10])dot(x,-24,5,'#fff6b8')
-      if(!bus)rect(-6,-21,12,23,'#251934',4)
-      else rect(-24,-34,48,14,'#573044',2)
-      rect(-9,-h+4,18,6,'#341f32',2)
-      path('M-20 -'+(h-17)+'l-8 12h6l8 -12Z','#fff3d930')
-      rect(-2,15-h,4,h*.35,'#483440')
-      if(bus){
-        rect(-36,-45,72,3,'#f9cb74')
-        for(let k=0;k<3;k++)rect(-19,-31+4*k,38,1,'#b79078')
-      }else{
-        rect(-9,-28,18,6,'#ffc85b',2)
-        rect(-7,-26,14,2,'#502e32')
+      g.globalAlpha*=night?.77:.96
+      g.drawImage(traffic,sx,sy,sw,sh,-w/2,-h,w,h)
+      if(night||rainLevel)for(const [u,v] of lights){
+        dot(u,v,3,'#fff4ce')
+        const halo=g.createRadialGradient(u,v,1,u,v,13)
+        halo.addColorStop(0,'#ffdf92b0');halo.addColorStop(1,'#ffdb8000')
+        dot(u,v,13,halo)
       }
-      if(night)for(const x of [10-w,w-10])dot(x,-24,10,'#ffcc6333')
     })
   }
 }
