@@ -1,11 +1,59 @@
 import {buildDeck} from './rooftop.js'
 let deck
-import {drawStation,arrival,onPlatform} from './station.js'
+import {drawStation,arrival,onPlatform,stationNumber} from './station.js'
 import {createRunner} from './runner-motion.js'
 // Bundle with esbuild game-scene.js --bundle --minify --format=esm --outfile=assets/game.min.js (three 0.187.0).
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+// Rasterize the enamel badges once for both track and HUD sizes.
+const colors={Magnet:'#ff878e',Shield:'#71edff',Double:'#ffe486',Board:'#dbb1ff'}
+function makeBadge(kind,size=192){
+  const tile=document.createElement('canvas')
+  tile.width=tile.height=size
+  const b=tile.getContext('2d')
+  b.translate(size/2,size/2);b.scale(size/64,size/64)
+  const dark={Magnet:'#aa133b',Shield:'#0866bf',Double:'#cc5708',Board:'#6929c9'}[kind]
+  const tint=colors[kind]
+  function paint(top,bottom){
+    const grad=b.createLinearGradient(0,-21,0,21)
+    grad.addColorStop(0,top);grad.addColorStop(1,bottom)
+    return grad
+  }
+  function shape(d,fill,edge,width=1){
+    const p=new Path2D(d)
+    if(fill){b.fillStyle=fill;b.fill(p)}
+    if(edge){b.strokeStyle=edge;b.lineWidth=width;b.stroke(p)}
+  }
+  b.lineJoin=b.lineCap='round'
+  const rim='M-5 -28 Q0 -30 5 -28 L23 -18 Q27 -15 27 -10 V10 Q27 15 23 18 L5 28 Q0 30 -5 28 L-23 18 Q-27 15 -27 10 V-10 Q-27 -15 -23 -18 Z'
+  b.translate(0,1.4);shape(rim,dark,'#180e32',3)
+  b.translate(0,-2.8);shape(rim,paint('#fffbea',tint))
+  b.save();b.scale(.91,.91);shape(rim,paint('#45375b','#110d28'),dark,1.8);b.restore()
+  if(kind==='Magnet'){
+    b.rotate(.48)
+    shape('M-15 -13 H-5 V3 A5 5 0 0 0 5 3 V-13 H15 V3 A15 15 0 0 1 -15 3Z',paint('#ffabb1','#ef1649'),'#ffb9ac',1.3)
+    for(const x of [-15,5]){b.fillStyle='#fffbe9';b.fillRect(x,-15,10,7)}
+    shape('M-12 2 Q-12 12 -3 14',null,'#ffe3cb',2)
+  }else if(kind==='Shield'){
+    shape('M0 -18 L16 -12 Q17 10 0 19 Q-17 10 -16 -12 Z',paint('#55efff','#1175d6'),'#d9ffff',2)
+    shape('M0 -14 L12 -10 Q12 6 0 15Z','#1353ac')
+    shape('M-7 -1 L-2 4 L8 -6',null,'white',3.5)
+  }else if(kind==='Double'){
+    b.rotate(-.14);b.font='italic 1000 28px Arial';b.textAlign='center'
+    b.fillStyle=dark;b.fillText('2×',0,12,40)
+    b.fillStyle=paint('#fffdea','#ffbd21');b.fillText('2×',0,9,40)
+  }else{
+    b.rotate(-.48)
+    shape('M-20 -5 Q-17 -10 -12 -9 H12 Q17 -10 20 -5 L15 3 Q12 6 7 4 H-7 Q-12 6 -15 3Z',paint('#ffdaff','#983aff'),'#f6dbff',1.5)
+    shape('M-13 -2 H-8 M8 -2 H13',null,'#432184',4)
+    shape('M-13 9 H13 M-7 14 H7',null,'#65faff',2.5)
+  }
+  return tile
+}
+const badges=Object.fromEntries(Object.keys(colors).map(k=>[k,makeBadge(k)]))
+
+const hudBadges=Object.fromEntries(Object.keys(colors).map(k=>[k,makeBadge(k,22)]))
 const skyline=document.createElement('canvas')
 let skyPreset
 const c=document.querySelector('canvas'),g=c.getContext('2d')
@@ -141,13 +189,13 @@ try{
   renderer=new T.WebGLRenderer({alpha:true,antialias:true})
   trainBounds=new T.Box3().setFromObject(model,true)
   const carriage=batchCarriage(model)
-  // Two blocked lanes per row, plus at most one outgoing row. The fixed
-  // rooftop train also shares this pool.
-  trains=[carriage,carriage.clone(),carriage.clone(),carriage.clone()]
+  // Two incoming, two departing and one ramp train can share a frame.
+  // Clones share geometry and materials. Keep them for subsequent rows.
+  trains=[carriage]
   scene.add(...trains,sun,fill)
 }catch(error){console.warn('Using original obstacle box',error)}
 const camera=new T.PerspectiveCamera(50,1,.1,50000)
-function draw({rooftop,roofLift,timeOfDay,ready,stationDistance,distancePixels,elapsedRunSeconds,coinCount,currentLane,lanePosition,player,coins,activeRow,getRowObstacleTopY,departingTrains,travel,spawnDepth,coinSize,score}){
+function draw({rooftop,roofLift,timeOfDay,ready,stationDistance,distancePixels,elapsedRunSeconds,coinCount,currentLane,lanePosition,player,coins,activeRow,getRowObstacleTopY,departingTrains,travel,spawnDepth,coinSize,score,rewards}){
 const W=innerWidth,H=innerHeight,X=W/2,Y=H*.376,S=H/900
 if(c.width!==W||c.height!==H||renderer && renderer.domElement.width!==W){
   c.width=W;c.height=H
@@ -673,6 +721,11 @@ function drawTrain(item,tail,heightScale=1,opacity=1){
       if(entryStart<0)entryStart=trainCount
       entryOpacity=opacity
     }
+    if(trainCount===trains.length){
+      const next=trains[0].clone()
+      trains.push(next)
+      scene.add(next)
+    }
     const model=trains[trainCount++]
     model.visible=true
     model.scale.y=heightScale
@@ -692,6 +745,7 @@ function drawTrain(item,tail,heightScale=1,opacity=1){
   }
 }
 function obstacle(item,shadowOnly=false){
+  if(item.hit)return
   const top=getRowObstacleTopY(item)
   const entry=T.MathUtils.smoothstep(activeRow.y+activeRow.height+activeRow.lead,0,135)
   if(item.type==='tall')return shadowOnly?undefined:drawTrain(item,top,1,entry)
@@ -722,6 +776,22 @@ function drawRunner(){
       glow(-54,0,82,'#170e29ec')
       g.restore()
     }
+    if(rewards.fever || rewards.Shield){
+      g.save()
+      g.strokeStyle=rewards.fever?'#ffba35':'#56efff'
+      g.lineWidth=4
+      g.shadowColor=g.strokeStyle;g.shadowBlur=12
+      g.beginPath();g.ellipse(0,-90-player.jumpHeight*178/56,78,112,0,0,tau);g.stroke()
+      g.restore()
+    }
+    if(rewards.Board){
+      local(0,-player.jumpHeight*178/56,1,()=>{
+        glow(0,7,62,'#83fff8cc')
+        rect(-54,-7,108,17,'#281745',8)
+        rect(-52,-6,104,8,'#68fff4',4)
+        rect(-38,6,76,4,'#b784ff',2)
+      })
+    }
     if(animateRunner&&!ready&&distancePixels>0){
       planted=animateRunner(g,glow,distancePixels,elapsedRunSeconds,currentLane,player,travel,(lanePosition-1)*K*2/3,player.jumpHeight*178/56,stallLight)
       return
@@ -743,7 +813,8 @@ function drawCoin(x,y,r){
 }
 for(const coin of coins){
   const t=depth(coin.y+coinSize/2),r=20*S*t/playerDepth
-  drawCoin(laneX(coin.lane,t),Y+t-r*2,r)
+  const pull=rewards.Magnet?T.MathUtils.smoothstep(coin.y,180,500):0
+  drawCoin(laneX(T.MathUtils.lerp(coin.lane,lanePosition,pull),t),Y+t-r*2,r)
 }
 const route=rooftop
 const unitZ=focal*camH/H*travel
@@ -808,6 +879,19 @@ if(deck.visible){
     drawCoin(laneX(route.lane,t),Y+t*(1-deckHeight/camH)-2*r,r)
   }
 }
+if(rewards.pickup){
+  const {lane:track,y,kind}=rewards.pickup
+  const t=depth(y),x=laneX(track,t)
+  const r=12+36*S*t/playerDepth
+  const bob=Math.sin(elapsedRunSeconds*3.6)
+  local(x,Y+t-r*(1.65+bob*.09),1,()=>{
+    g.globalAlpha=T.MathUtils.smoothstep(y+activeRow.lead,120,230)*(1-T.MathUtils.smoothstep(y,540,600))
+    glow(0,0,1.8*r,colors[kind]+'88')
+    g.imageSmoothingQuality="high"
+    g.rotate(.055*bob)
+    g.drawImage(badges[kind],-r,-r,2*r,2*r)
+  })
+}
 if(!behind)drawRunner()
 function text(str,x,y,size,f){g.fillStyle=f;g.font='900 '+size+'px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(str,x,y)}
 const pad=W<600?18:36
@@ -821,6 +905,40 @@ text(String(coinCount),57,21,coinCount<100?20:15,'white')
 }else{
 text('SCORE',36,21,12,'#ffd584');text(String(score),85,21,score<100?20:score<1000?16:12,'white')
 }})
+if(!ready){
+  const f=rewards.fever
+  if(f){
+    const wash=g.createLinearGradient(0,0,W,0)
+    for(const at of [0,.13,.87,1])wash.addColorStop(at,at===0||at===1?'#ff922969':'#ff922900')
+    rect(0,0,W,H,wash)
+  }
+  local(pad,71,1,()=>{
+    rect(0,0,112,26,'#201838ed',10)
+    text(f?'FEVER   '+Math.ceil(f)+'s':'FEVER   '+coinCount%50+' / 50',56,10,11,'#ffdc76')
+    rect(10,19,92,3,'#514261',1)
+    rect(10,19,92*(f?f/10:coinCount%50/50),3,'#ffb635',1)
+    if(rewards.combo>1){
+      rect(0,30,112,23,'#201838ed',10)
+      text('COMBO  ×'+rewards.combo,56,42,12,'#92fff0')
+    }
+  })
+  let row=0
+  for(const kind of Object.keys(colors)){
+    if(!rewards[kind])continue
+    const y=71+28*row++
+    rect(W-pad-108,y,108,24,'#201838ed',10)
+    g.drawImage(hudBadges[kind],W-pad-106,y+1,22,22)
+    const label=kind==='Double'?'2× SCORE':kind.toUpperCase()
+    text(label+(kind==='Shield'?'': '  '+Math.ceil(rewards[kind])+'s'),W-pad-43,y+12,10,colors[kind])
+  }
+  if(rewards.flash){
+    local(X,Math.min(158,H*.31)+10*T.MathUtils.smoothstep(rewards.flash,1.04,1.25),Math.min(1,W/500),()=>{
+      g.globalAlpha=T.MathUtils.smoothstep(rewards.flash,0,.26)*(1-T.MathUtils.smoothstep(rewards.flash,1.09,1.25))
+      rect(-99,-17,198,34,'#211731ed',17)
+      text(rewards.notice,0,0,16,'#ffe179')
+    })
+  }
+}
 if(!ready)arrival(g,W,H,scroll-stationDistance*travel,rect)
 // Align the painted button with its safe-area-aware HTML touch target.
 if(ready)local(X,document.getElementById('startButton').offsetTop,S,()=>{
@@ -834,8 +952,9 @@ path('M75 -7 L82 0 75 7 M85 -7 L92 0 85 7',null,'#6a3027',3)
 
 return planted
 }
+window.stationNumber=stationNumber
 window.drawJaipur=draw
 await previewDecoded
 const script=document.createElement('script')
-script.src='game.js'
+script.src='game.js?v=pool6'
 document.body.append(script)

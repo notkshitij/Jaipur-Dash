@@ -13,6 +13,7 @@ const stops=[
   ['Sodala','flyover']
 ]
 const spacing=44, pitch=3.05, bays=10, length=bays*pitch
+export const stationNumber = progress => Math.floor(progress/spacing)
 export function onPlatform(distance){
   return distance>=0 && distance%spacing<length
 }
@@ -27,11 +28,11 @@ export function drawStation(view){
 export function arrival(g,W,H,progress,rect){
   if(progress<0)return
   const d=progress%spacing
-  if(d>=6.5)return
-  const index=Math.floor(progress/spacing)%stops.length
+  if(d>=12)return
+  const index=stationNumber(progress)%stops.length
   const w=Math.min(W-30,248),h=55
   g.save()
-  g.globalAlpha=Math.min(1,d/.55,(6.5-d)/1.3)
+  g.globalAlpha=Math.min(1,d/.25,(12-d)/1.3)
   g.translate(W/2,Math.min(81,H*.19))
   rect(-w/2,0,w,h,'#ffca83',16)
   rect(1-w/2,1,w-2,h-2,'#211935',15)
