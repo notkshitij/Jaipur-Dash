@@ -190,6 +190,7 @@ const player = {
   jumpHeight: 0,
   jumpVelocity: 0,
   isSliding: false,
+  slideDuration: SLIDE_DURATION_SECONDS,
   slideTimer: 0,
   color: "#e85d75"
 };
@@ -293,19 +294,28 @@ function spawnCoinTrail(openLanes, lead = 0) {
   }
 }
 
-// The road and train share one inverse-depth scale. A row keeps its
-// original deadline, but its train starts out beyond the normal spawn line.
+// Rails, trains and barriers share the same inverse-depth scale.
 const ROAD_SPAWN_DEPTH = 1 / .181;
 const DEPTH_PER_UNIT = (ROAD_SPAWN_DEPTH - 1 / .446) / (player.y + player.height / 2);
 const departingTrains = [];
 
-// Fixed, once per run. All distances are measured at the runner's feet.
-const rooftop = {lane: 2, start: 1300, nose: 1620, tail: 2100, end: 2720,
-  riding: false, level: 0, collected: 0, trail: [1680,1770,1860,1950,2040]};
+// Reuse the same deck geometry every 300 metres. Retire each ramp
+// only after its downhill end has passed behind the camera.
+const RAMP_PERIOD = 300 * PIXELS_PER_METER;
+function rampAt(distance) {
+  const offset = Math.max(0, Math.floor((distance - 3120) / RAMP_PERIOD) + 1) * RAMP_PERIOD;
+  return {
+    lane: 2, start: offset + 1300, nose: offset + 1620,
+    tail: offset + 2100, end: offset + 2720,
+    riding: false, level: 0, collected: 0,
+    trail: [1680,1770,1860,1950,2040].map(position => position + offset)
+  };
+}
+let rooftop = rampAt(distancePixels);
 // Preserve a clear ground approach and landing even at the speed cap.
 const RAMP_ENTRANCE_BUFFER = Math.ceil(MAX_SPEED * 1.1);
 const RAMP_EXIT_BUFFER = Math.ceil(MAX_SPEED * 1.1);
-const APPROACH_SECONDS = 1.95;
+const APPROACH_SECONDS = 2.25;
 
 /**
  * Returns the world-distance span reserved for the ramp, parked train roof, and landing exit.
@@ -387,6 +397,7 @@ function roofLift() {
   return Math.min(.51, 3.94*slope/(3.95*1.5)) * .446*900*56/178;
 }
 function updateRoof(next) {
+  if (next >= rooftop.end + 400) rooftop = rampAt(next);
   const r = rooftop;
   if (distancePixels < r.start && next >= r.start && currentLane === r.lane) {
     r.riding = true;
@@ -403,14 +414,8 @@ function updateRoof(next) {
 }
 
 function getRowObstacleTopY(item) {
-  const front = activeRow.y + activeRow.height;
-  if (front >= 420) return front - item.height;
-
-  // Extend only the distant approach. At 420 the extra distance, velocity
-  // and acceleration are zero, well before the first possible contact (504).
-  const f = Math.max(0, (front + activeRow.lead) / (420 + activeRow.lead));
-  const extraDepth = 1.1 * (1 - f) ** 3 / (f + .008);
-  return front - item.height - extraDepth / DEPTH_PER_UNIT;
+  // A fixed rail position advances only by the distance the runner covers.
+  return activeRow.y + activeRow.height - item.height;
 }
 
 /**
@@ -687,12 +692,12 @@ function resetGame() {
   plantedFoot = 0;
   timeOfDay = selectTimeOfDay();
   departingTrains.length = 0;
-  Object.assign(rooftop, {riding:false, level:0, collected:0});
   currentLane = lanePosition = laneFrom = 1;
   spawnTimer = 0;
   elapsedRunSeconds = daily ? 0 : previewSeconds;
   currentSpeed = speedAt(elapsedRunSeconds);
   distancePixels = distanceAt(elapsedRunSeconds);
+  rooftop = rampAt(distancePixels);
   coinCount = 0;
   coins = [];
   player.jumpHeight = 0;
@@ -860,6 +865,8 @@ async function startRun(useDaily = false) {
   if (useDaily) {
     daily = newDaily();
     elapsedRunSeconds = distancePixels = 0;
+    rooftop = rampAt(0);
+    openingRow();
     currentSpeed = BASE_SPEED;
   }
   dailyButton.hidden = true;
@@ -875,7 +882,7 @@ async function startRun(useDaily = false) {
 function render() {
   updateHud();
   return window.drawJaipur({
-    timeOfDay, ready, stationDistance, distancePixels, coinCount, currentLane, lanePosition, player, coins, activeRow,
+    timeOfDay, ready, stationDistance, distancePixels, elapsedRunSeconds, coinCount, currentLane, lanePosition, player, coins, activeRow,
     rooftop, roofLift: roofLift(), getRowObstacleTopY, departingTrains, travel: DEPTH_PER_UNIT, spawnDepth: ROAD_SPAWN_DEPTH,
     coinSize: COIN_SIZE, score: lastDisplayedScore
   });
@@ -952,9 +959,13 @@ function handleKeyDown(event) {
     return;
   }
   if (ready) {
-    if (event.key === "Enter" && !event.repeat) {
+    if (event.repeat || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.key === "Enter" || event.code === "Space" || event.key === " ") {
       event.preventDefault();
       startRun(event.target === dailyButton);
+    } else if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+      event.preventDefault();
+      startRun();
     }
     return;
   }
@@ -1162,6 +1173,9 @@ openingRow();
 dailyButton.hidden = false;
 dailyButton.addEventListener("click", () => startRun(true));
 startButton.addEventListener("click", () => startRun());
+canvas.addEventListener("click", () => {
+  if (ready) startRun();
+});
 window.addEventListener("resize", render);
 muteButton.addEventListener("click", toggleMute);
 restartButton.addEventListener("click", resetGame);

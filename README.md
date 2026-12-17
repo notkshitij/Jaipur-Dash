@@ -18,7 +18,7 @@ Open [Jaipur Dash](http://127.0.0.1:8137/) in a modern browser. Use the local se
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
-| Start Endless | Enter | Tap to Run |
+| Start Endless | Click anywhere on the track, Enter, Space or any arrow key | Tap the game screen |
 | Start Daily | Tab to Daily Run, then Enter | Tap Daily Run |
 | Change lanes | Left or right arrow | Swipe left or right |
 | Jump | Space or up arrow | Swipe up |

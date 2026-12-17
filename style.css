@@ -1,6 +1,7 @@
 * { box-sizing:border-box; margin:0; padding:0 }
 body { background:#201842; color:white; overflow:hidden; font-family:Arial,sans-serif }
 #gameCanvas { display:block; touch-action:none }
+.stage:has(#startButton:not([hidden])) #gameCanvas { cursor:pointer }
 #startLogo {
   position: absolute;
   top: 76px;
@@ -185,7 +186,8 @@ body { background:#201842; color:white; overflow:hidden; font-family:Arial,sans-
 #dailyDate { color: #ffda79; font-weight: bold; margin-bottom: 8px }
 @media (max-width: 380px) {
   #dailyButton { top: 78px }
-  #startLogo {
+  .stage:has(#startButton:not([hidden])) #gameCanvas { cursor:pointer }
+#startLogo {
     top: 128px;
     max-height: clamp(72px, 16dvh, 145px);
   }
